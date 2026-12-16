@@ -228,7 +228,9 @@ export interface FlightMonthFares {
   roundTrip?: FlightFare;
   /** Cheapest round trip per length of stay, from the per-route pass of the crawl. */
   stays?: Partial<Record<FlightStay, FlightFare>>;
-  /** Day (YYYY-MM-DD) the `stays` fares were crawled; older than the snapshot when carried over. */
+  /** Cheapest nonstop weekend trip (Thu/Fri to Sun/Mon), from the same pass. */
+  weekend?: FlightFare;
+  /** Day (YYYY-MM-DD) the `stays` and `weekend` fares were crawled; older than the snapshot when carried over. */
   staysAt?: string;
 }
 

@@ -6,9 +6,13 @@ import { Line, LineChart, Tooltip, YAxis } from "recharts";
 import { useChartSize } from "@/components/ui/useChartSize";
 import {
   FLIGHT_STAYS,
-  cheapestFare,
-  fareFor,
+  cheapestAccepted,
+  isWeekendTrip,
+  stayFor,
   stayNights,
+  travelTimeLimit,
+  usualPrice,
+  withinTravelTime,
   type FareMatch,
   type FlightTrip,
 } from "@/lib/flight-utils";
@@ -22,11 +26,14 @@ import type {
   FlightStay,
 } from "@/types";
 
-type SortKey = "price" | "drop" | "name";
+type SortKey = "price" | "deal" | "name";
+type PresetId = "deals" | "weekend" | "week" | "far" | "all";
+type RegionFilter = FlightRegion | "All" | "Outside Europe";
 
-const REGIONS: Array<FlightRegion | "All"> = [
+const REGIONS: RegionFilter[] = [
   "All",
   "Europe",
+  "Outside Europe",
   "Asia",
   "Middle East",
   "Africa",
@@ -34,11 +41,54 @@ const REGIONS: Array<FlightRegion | "All"> = [
   "Oceania",
 ];
 const PAGE_SIZE = 40;
-const TREND_DAYS = 7;
+const MAX_PRICES = [100, 150, 200, 300, 500, 750, 1000];
 
-// Price bands in steps of 100: up to 100, 100 to 200, ... and one open band at the top.
-const PRICE_STEP = 100;
-const PRICE_BANDS = 15;
+/** Share below the usual price from which a fare counts as a good deal. */
+const DEAL_DISCOUNT = 0.15;
+
+interface Filters {
+  /** "deals" and "weekend" narrow the fares themselves; the others only set the filters below. */
+  preset: PresetId;
+  trip: FlightTrip;
+  /** Departure month (YYYY-MM), or null for the whole window. */
+  month: string | null;
+  /** Length of stay, round trips only. */
+  stay: FlightStay | null;
+  region: RegionFilter;
+  /** Include connections that take far longer than necessary. */
+  slow: boolean;
+}
+
+const DEFAULT_FILTERS: Filters = {
+  preset: "all",
+  trip: "roundTrip",
+  month: null,
+  stay: null,
+  region: "All",
+  slow: false,
+};
+
+const PRESETS: Array<{ id: PresetId; label: string; hint: string; filters: Partial<Filters> }> = [
+  { id: "deals", label: "Good deals", hint: "15% or more below usual", filters: {} },
+  { id: "weekend", label: "Weekend", hint: "Thu/Fri to Sun/Mon, nonstop", filters: {} },
+  {
+    id: "week",
+    label: "One week",
+    hint: "5 to 9 nights in Europe",
+    filters: { stay: "week", region: "Europe" },
+  },
+  {
+    id: "far",
+    label: "Far away",
+    hint: "10 to 16 nights, outside Europe",
+    filters: { stay: "twoWeeks", region: "Outside Europe" },
+  },
+  { id: "all", label: "Everything", hint: "Any length, any region", filters: {} },
+];
+
+function presetFilters(id: PresetId): Filters {
+  return { ...DEFAULT_FILTERS, ...PRESETS.find((preset) => preset.id === id)!.filters, preset: id };
+}
 
 async function fetchFlights(): Promise<FlightData> {
   const response = await fetch("/api/flights");
@@ -54,17 +104,6 @@ const euro = new Intl.NumberFormat("de-DE", {
   currency: "EUR",
   maximumFractionDigits: 0,
 });
-
-/** Band 0 is up to 100, band 1 is above 100 up to 200, ..., band PRICE_BANDS is everything above. */
-function priceBand(price: number) {
-  return Math.min(PRICE_BANDS, Math.max(0, Math.ceil(price / PRICE_STEP) - 1));
-}
-
-function priceBandLabel(band: number) {
-  if (band === 0) return `Up to ${euro.format(PRICE_STEP)}`;
-  if (band === PRICE_BANDS) return `Over ${euro.format(PRICE_BANDS * PRICE_STEP)}`;
-  return `${(band * PRICE_STEP).toLocaleString("de-DE")} – ${euro.format((band + 1) * PRICE_STEP)}`;
-}
 
 function monthName(month: string, format: "short" | "long" | "narrow" = "short") {
   const [year, mon] = month.split("-").map(Number);
@@ -109,6 +148,24 @@ function stopsLabel(stops: number) {
   return stops === 1 ? "1 stop" : `${stops} stops`;
 }
 
+/** Stops of the whole trip: one label when both directions are alike, else "out / back". */
+function tripStopsLabel(fare: FlightFare) {
+  const out = stopsLabel(fare.transfers);
+  if (!fare.returnAt || fare.returnTransfers === null) return out;
+  const back = stopsLabel(fare.returnTransfers);
+  return out === back ? out : `${out} / ${back}`;
+}
+
+function travelTimeLabel(fare: FlightFare) {
+  const duration = durationLabel(fare.duration);
+  if (!duration) return null;
+  return fare.returnAt ? `${duration} both ways` : duration;
+}
+
+function datesLabel(fare: FlightFare) {
+  return `${dayLabel(fare.departureAt)}${fare.returnAt ? ` → ${dayLabel(fare.returnAt)}` : ""}`;
+}
+
 function nightsLabel(fare: FlightFare) {
   const nights = stayNights(fare.departureAt, fare.returnAt);
   if (nights === null) return null;
@@ -144,20 +201,15 @@ function compareLinks(destination: FlightDestination, fare: FlightFare) {
   ];
 }
 
-interface Filters {
-  trip: FlightTrip;
-  /** Departure month (YYYY-MM), or null for the whole window. */
-  month: string | null;
-  /** Length of stay, round trips only. */
-  stay: FlightStay | null;
-}
-
 interface Row {
   destination: FlightDestination;
   best: FareMatch;
-  /** Price change versus TREND_DAYS ago (negative = cheaper now); only without month or stay filter. */
-  change: number | null;
-  lowestTracked: boolean;
+  /** Cheapest fare per departure month that fits the filters. */
+  byMonth: Map<string, FlightFare>;
+  /** Median of the daily cheapest price; null while the history is too short. */
+  usual: number | null;
+  /** Share below the usual price, e.g. 0.33; 0 or less when not cheaper. */
+  discount: number;
   history: number[];
 }
 
@@ -168,44 +220,63 @@ function historyFor(history: FlightHistory | null, code: string, trip: FlightTri
   return row.map((point) => point[index]).filter((value): value is number => value !== null);
 }
 
-function buildRows(data: FlightData, { trip, month, stay }: Filters): Row[] {
-  // The daily history tracks the cheapest fare over all months and lengths of stay.
-  const comparable = !month && !stay;
+function inRegion(destination: FlightDestination, region: RegionFilter) {
+  if (region === "All") return true;
+  if (region === "Outside Europe") return destination.region !== "Europe";
+  return destination.region === region;
+}
+
+function buildRows(data: FlightData, filters: Filters): Row[] {
+  const { preset, trip, month, stay, region, slow } = filters;
   const rows: Row[] = [];
 
   for (const destination of Object.values(data.snapshot?.destinations ?? {})) {
-    const best = cheapestFare(destination, trip, { month, stay });
+    if (!inRegion(destination, region)) continue;
+
+    const limit = slow ? Infinity : travelTimeLimit(destination, preset !== "all");
+    const accept = (fare: FlightFare) => {
+      if (!withinTravelTime(fare, limit)) return false;
+      if (trip === "oneWay") return true;
+      const nights = stayNights(fare.departureAt, fare.returnAt);
+      if (!nights) return false; // Same-day returns are no trip.
+      if (stay && stayFor(nights) !== stay) return false;
+      return preset !== "weekend" || isWeekendTrip(fare);
+    };
+
+    const byMonth = new Map<string, FlightFare>();
+    let best: FareMatch | null = null;
+    for (const [key, fares] of Object.entries(destination.months)) {
+      const fare = cheapestAccepted(fares, trip, accept);
+      if (!fare) continue;
+      byMonth.set(key, fare);
+      if (month && key !== month) continue;
+      if (!best || fare.price < best.fare.price) best = { fare, month: key };
+    }
     if (!best) continue;
 
     const history = historyFor(data.history, destination.code, trip);
-    const previous = history.length > TREND_DAYS ? history[history.length - 1 - TREND_DAYS] : null;
-    rows.push({
-      destination,
-      best,
-      history,
-      change: comparable && previous ? best.fare.price - previous : null,
-      lowestTracked:
-        comparable && history.length >= TREND_DAYS && best.fare.price <= Math.min(...history),
-    });
+    const usual = usualPrice(history);
+    const discount = usual ? 1 - best.fare.price / usual : 0;
+    if (preset === "deals" && discount < DEAL_DISCOUNT) continue;
+
+    rows.push({ destination, best, byMonth, usual, discount, history });
   }
 
   return rows;
 }
 
 function MonthStrip({
-  destination,
+  byMonth,
   months,
-  filters,
+  month: selectedMonth,
   bestMonth,
 }: {
-  destination: FlightDestination;
+  byMonth: Row["byMonth"];
   months: string[];
-  filters: Filters;
+  month: string | null;
   bestMonth: string;
 }) {
-  const prices = months.map(
-    (month) => fareFor(destination.months[month], filters.trip, filters.stay)?.price ?? null,
-  );
+  const prices = months.map((month) => byMonth.get(month)?.price ?? null);
   const known = prices.filter((price): price is number => price !== null);
   const min = Math.min(...known);
   const max = Math.max(...known);
@@ -220,7 +291,7 @@ function MonthStrip({
         const price = prices[index];
         const share = price === null || max === min ? 0 : (price - min) / (max - min);
         const isBest = month === bestMonth;
-        const dimmed = filters.month !== null && filters.month !== month;
+        const dimmed = selectedMonth !== null && selectedMonth !== month;
         return (
           <div
             key={month}
@@ -270,16 +341,10 @@ function FareCard({
     return (
       <div className="theme-panel rounded-xl p-3 opacity-60">
         <p className="theme-muted text-xs font-semibold uppercase tracking-wide">{monthLabel(month)}</p>
-        <p className="theme-subtle mt-1 text-sm">No cached fare</p>
+        <p className="theme-subtle mt-1 text-sm">No fitting fare</p>
       </div>
     );
   }
-
-  const dates = `${dayLabel(fare.departureAt)}${fare.returnAt ? ` → ${dayLabel(fare.returnAt)}` : ""}`;
-  const stops =
-    fare.returnTransfers !== null && fare.returnAt
-      ? `${stopsLabel(fare.transfers)} / ${stopsLabel(fare.returnTransfers)}`
-      : stopsLabel(fare.transfers);
 
   return (
     <div
@@ -299,11 +364,11 @@ function FareCard({
           <p className="text-base font-semibold">{euro.format(fare.price)}</p>
         </div>
         <p className="mt-1 text-sm">
-          {dates}
+          {datesLabel(fare)}
           {fare.returnAt ? <span className="theme-muted"> · {nightsLabel(fare)}</span> : null}
         </p>
         <p className="theme-subtle mt-0.5 text-xs">
-          {[fare.airline, stops, durationLabel(fare.duration)].filter(Boolean).join(" · ")}
+          {[fare.airline, tripStopsLabel(fare), travelTimeLabel(fare)].filter(Boolean).join(" · ")}
         </p>
       </a>
       <p className="theme-subtle flex flex-wrap gap-x-2.5 gap-y-1 px-3 pb-2.5 text-[11px]">
@@ -383,8 +448,8 @@ function DestinationRow({
   open: boolean;
   onToggle: () => void;
 }) {
-  const { destination, best, change, lowestTracked } = row;
-  const nights = nightsLabel(best.fare);
+  const { destination, best, byMonth, usual, discount } = row;
+  const isDeal = usual !== null && discount >= DEAL_DISCOUNT;
 
   return (
     <li className="theme-surface overflow-hidden rounded-2xl">
@@ -392,7 +457,7 @@ function DestinationRow({
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex w-full items-center gap-3 p-3.5 text-left sm:gap-4 sm:p-4"
+        className="flex w-full items-start gap-3 p-3.5 text-left sm:gap-4 sm:p-4"
       >
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -402,14 +467,20 @@ function DestinationRow({
               </span>
             ) : null}
             <p className="truncate font-semibold">{destination.name}</p>
-            <span className="theme-subtle flex-none text-xs">{destination.code}</span>
+            <span className="theme-subtle hidden truncate text-xs sm:inline">{destination.country}</span>
           </div>
-          <p className="theme-subtle truncate text-xs">{destination.country}</p>
-          <div className="mt-2 max-w-sm">
+          <p className="mt-0.5 text-sm">
+            {datesLabel(best.fare)}
+            {best.fare.returnAt ? <span className="theme-muted"> · {nightsLabel(best.fare)}</span> : null}
+          </p>
+          <p className="theme-subtle text-xs">
+            {[tripStopsLabel(best.fare), travelTimeLabel(best.fare)].filter(Boolean).join(" · ")}
+          </p>
+          <div className="mt-2.5 max-w-sm">
             <MonthStrip
-              destination={destination}
+              byMonth={byMonth}
               months={months}
-              filters={filters}
+              month={filters.month}
               bestMonth={best.month}
             />
           </div>
@@ -417,26 +488,14 @@ function DestinationRow({
 
         <div className="flex-none text-right">
           <p className="text-lg font-semibold leading-tight">{euro.format(best.fare.price)}</p>
-          <p className="theme-subtle text-xs">
-            {monthLabel(best.month)}
-            {nights ? ` · ${nights}` : ""}
-          </p>
-          <p className="theme-subtle text-xs">{stopsLabel(best.fare.transfers)}</p>
-          <div className="mt-1 flex justify-end gap-1.5">
-            {lowestTracked ? (
-              <span className="rounded-full bg-[color:var(--accent-soft)] px-2 py-px text-[10px] font-semibold text-[color:var(--accent)]">
-                Lowest tracked
+          {isDeal ? (
+            <>
+              <p className="theme-subtle text-xs">usually {euro.format(usual)}</p>
+              <span className="mt-1 inline-block rounded-full bg-[color:var(--accent-soft)] px-2 py-px text-[11px] font-semibold text-[color:var(--accent)]">
+                −{Math.round(discount * 100)}%
               </span>
-            ) : null}
-            {change ? (
-              <span
-                className="text-[11px] font-semibold"
-                style={{ color: change < 0 ? "var(--success)" : "var(--danger)" }}
-              >
-                {change < 0 ? "▼" : "▲"} {euro.format(Math.abs(change))}
-              </span>
-            ) : null}
-          </div>
+            </>
+          ) : null}
         </div>
       </button>
 
@@ -444,12 +503,10 @@ function DestinationRow({
         <div className="border-t px-3.5 pb-4 pt-3 sm:px-4" style={{ borderColor: "var(--border)" }}>
           <p className="theme-muted mb-1 text-xs font-semibold uppercase tracking-wide">
             Cheapest fare, daily
-            {filters.month || filters.stay ? (
-              <span className="theme-subtle font-medium normal-case tracking-normal">
-                {" "}
-                · any month and trip length
-              </span>
-            ) : null}
+            <span className="theme-subtle font-medium normal-case tracking-normal">
+              {" "}
+              · any dates and travel time{usual ? ` · usually ${euro.format(usual)}` : ""}
+            </span>
           </p>
           <PriceHistory values={row.history} />
           <div className="mt-3 grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 lg:grid-cols-3">
@@ -458,7 +515,7 @@ function DestinationRow({
                 key={month}
                 destination={destination}
                 month={month}
-                fare={fareFor(destination.months[month], filters.trip, filters.stay)}
+                fare={byMonth.get(month)}
                 highlighted={month === best.month}
               />
             ))}
@@ -477,50 +534,44 @@ export function FlightExplorer() {
     staleTime: 15 * 60_000,
   });
 
-  const [trip, setTrip] = useState<FlightTrip>("roundTrip");
-  const [region, setRegion] = useState<FlightRegion | "All">("All");
+  const [filters, setFilters] = useState<Filters>(() => presetFilters("deals"));
   const [query, setQuery] = useState("");
-  const [month, setMonth] = useState<string | null>(null);
-  const [stayChoice, setStayChoice] = useState<FlightStay | null>(null);
-  const [band, setBand] = useState<number | null>(null);
-  const [sort, setSort] = useState<SortKey>("price");
+  const [maxPrice, setMaxPrice] = useState<number | null>(null);
+  const [sort, setSort] = useState<SortKey>("deal");
+  const [showMore, setShowMore] = useState(false);
   const [openCode, setOpenCode] = useState<string | null>(null);
   const [visible, setVisible] = useState(PAGE_SIZE);
 
-  // A length of stay only exists for round trips; the choice is kept for switching back.
-  const stay = trip === "roundTrip" ? stayChoice : null;
-  const filters = useMemo<Filters>(() => ({ trip, month, stay }), [trip, month, stay]);
+  const presetCounts = useMemo(
+    () =>
+      data
+        ? new Map(PRESETS.map(({ id }) => [id, buildRows(data, presetFilters(id)).length]))
+        : new Map<PresetId, number>(),
+    [data],
+  );
 
   const allRows = useMemo(() => (data ? buildRows(data, filters) : []), [data, filters]);
 
-  // Everything but the price band, so each band can show how many destinations it holds.
+  // Everything but the price limit, so each limit can show how many destinations it leaves.
   const matching = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return allRows.filter(({ destination }) => {
-      if (region !== "All" && destination.region !== region) return false;
-      if (!needle) return true;
-      return [destination.name, destination.country, destination.code].some((value) =>
+    if (!needle) return allRows;
+    return allRows.filter(({ destination }) =>
+      [destination.name, destination.country, destination.code].some((value) =>
         value.toLowerCase().includes(needle),
-      );
-    });
-  }, [allRows, region, query]);
-
-  const bandCounts = useMemo(() => {
-    const counts = new Array<number>(PRICE_BANDS + 1).fill(0);
-    for (const row of matching) counts[priceBand(row.best.fare.price)] += 1;
-    return counts;
-  }, [matching]);
+      ),
+    );
+  }, [allRows, query]);
 
   const rows = useMemo(() => {
-    const filtered =
-      band === null ? [...matching] : matching.filter((row) => priceBand(row.best.fare.price) === band);
+    const filtered = matching.filter((row) => maxPrice === null || row.best.fare.price <= maxPrice);
 
     return filtered.sort((a, b) => {
       if (sort === "name") return a.destination.name.localeCompare(b.destination.name);
-      if (sort === "drop") return (a.change ?? 0) - (b.change ?? 0);
+      if (sort === "deal" && a.discount !== b.discount) return b.discount - a.discount;
       return a.best.fare.price - b.best.fare.price;
     });
-  }, [matching, band, sort]);
+  }, [matching, maxPrice, sort]);
 
   if (isLoading) {
     return (
@@ -556,91 +607,86 @@ export function FlightExplorer() {
     hour: "2-digit",
     minute: "2-digit",
   });
-  const cheapest = rows[0];
-  // Trip lengths come from a per-route pass that may not reach every route on a given day.
+  const { preset, trip, month, stay, region, slow } = filters;
   const stayRoutes = snapshot.stayRoutes;
-  const stayNote = !stay
-    ? null
-    : !stayRoutes
-      ? "Trip lengths have not been crawled yet, so only fares that happen to have this length are listed. The next daily crawl fills them in."
-      : stayRoutes.refreshed < stayRoutes.total
-        ? `Trip lengths were refreshed for ${stayRoutes.refreshed} of ${stayRoutes.total} route-months in the latest crawl; the rest catch up over the next days, so a few routes may be missing here.`
-        : null;
-  const selectClass =
+  const trackedSince = data.history?.days[0] ? `${dayLabel(data.history.days[0])} ${data.history.days[0].slice(0, 4)}` : "the first crawl";
+  const moreCount = [trip !== "roundTrip", region !== "All", stay !== null, slow].filter(Boolean).length;
+  const fieldClass =
     "theme-panel theme-text min-w-0 rounded-full px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)] disabled:opacity-50";
 
-  function resetPaging() {
+  function update(change: Partial<Filters>) {
+    setFilters((current) => ({ ...current, ...change }));
+    setVisible(PAGE_SIZE);
+  }
+
+  function choosePreset(id: PresetId) {
+    // The month carries over: it answers "when", the preset answers "what kind of trip".
+    setFilters((current) => ({ ...presetFilters(id), month: current.month }));
+    setSort(id === "deals" ? "deal" : "price");
+    setVisible(PAGE_SIZE);
+  }
+
+  /** A filter that contradicts the chosen kind of trip turns it into a free search. */
+  function changeTrip(value: FlightTrip) {
+    const keepsPreset = value === "roundTrip" || preset === "deals";
+    update({ trip: value, ...(value === "oneWay" ? { stay: null } : {}), ...(keepsPreset ? {} : { preset: "all" }) });
+  }
+
+  function changeStay(value: FlightStay | null) {
+    update({ stay: value, ...(preset === "deals" ? {} : { preset: "all" }) });
+  }
+
+  function changeRegion(value: RegionFilter) {
+    const setsRegion = preset === "week" || preset === "far";
+    update({ region: value, ...(setsRegion ? { preset: "all" } : {}) });
+  }
+
+  function searchEverything() {
+    setFilters(DEFAULT_FILTERS);
+    setMaxPrice(null);
+    setSort("price");
     setVisible(PAGE_SIZE);
   }
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="theme-toggle inline-flex w-full items-center rounded-full p-1 sm:w-auto" role="tablist">
-          {(
-            [
-              ["roundTrip", "Round trip"],
-              ["oneWay", "One way"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={trip === value}
-              onClick={() => {
-                setTrip(value);
-                resetPaging();
-              }}
-              className={`theme-toggle-option flex-1 rounded-full px-4 py-1.5 text-xs font-semibold tracking-wide sm:flex-none ${
-                trip === value ? "theme-toggle-option-active" : ""
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        {PRESETS.map(({ id, label, hint }) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={preset === id}
+            onClick={() => choosePreset(id)}
+            className={`theme-panel rounded-2xl px-3.5 py-3 text-left transition-colors hover:bg-[color:var(--accent-soft)] ${
+              id === "all" ? "col-span-2 lg:col-span-1" : ""
+            } ${preset === id ? "outline-2 -outline-offset-1 outline-[color:var(--accent)]" : ""}`}
+          >
+            <span className="flex items-baseline justify-between gap-2">
+              <span className="text-sm font-semibold">{label}</span>
+              <span className="theme-subtle text-xs tabular-nums">{presetCounts.get(id)}</span>
+            </span>
+            <span className="theme-subtle mt-0.5 block text-xs">{hint}</span>
+          </button>
+        ))}
+      </div>
 
-        <label className="block w-full sm:w-64">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+        <label className="col-span-2 block sm:w-56">
           <span className="sr-only">Find a destination</span>
           <input
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
-              resetPaging();
+              setVisible(PAGE_SIZE);
             }}
             placeholder="Find a city or country"
-            className="theme-panel theme-text w-full rounded-full px-4 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)]"
+            className={`${fieldClass} w-full px-4`}
           />
         </label>
-      </div>
-
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
-        {REGIONS.map((option) => (
-          <button
-            key={option}
-            type="button"
-            onClick={() => {
-              setRegion(option);
-              resetPaging();
-            }}
-            className={`theme-toggle-option theme-panel flex-none rounded-full px-3 py-1.5 text-xs font-semibold ${
-              region === option ? "theme-toggle-option-active" : ""
-            }`}
-          >
-            {option}
-          </button>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
         <select
           value={month ?? ""}
-          onChange={(event) => {
-            setMonth(event.target.value || null);
-            resetPaging();
-          }}
-          className={selectClass}
+          onChange={(event) => update({ month: event.target.value || null })}
+          className={fieldClass}
           aria-label="Departure month"
         >
           <option value="">Any month</option>
@@ -651,70 +697,108 @@ export function FlightExplorer() {
           ))}
         </select>
         <select
-          value={stay ?? ""}
+          value={maxPrice ?? ""}
           onChange={(event) => {
-            setStayChoice((event.target.value || null) as FlightStay | null);
-            resetPaging();
+            setMaxPrice(event.target.value ? Number(event.target.value) : null);
+            setVisible(PAGE_SIZE);
           }}
-          disabled={trip !== "roundTrip"}
-          className={selectClass}
-          aria-label="Trip length"
+          className={fieldClass}
+          aria-label="Maximum price"
         >
-          <option value="">Any trip length</option>
-          {FLIGHT_STAYS.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.label}
+          <option value="">Any price</option>
+          {MAX_PRICES.map((price) => (
+            <option key={price} value={price}>
+              Up to {euro.format(price)} ({matching.filter((row) => row.best.fare.price <= price).length})
             </option>
           ))}
         </select>
-        <select
-          value={band ?? ""}
-          onChange={(event) => {
-            setBand(event.target.value === "" ? null : Number(event.target.value));
-            resetPaging();
-          }}
-          className={selectClass}
-          aria-label="Price"
+        <button
+          type="button"
+          aria-expanded={showMore}
+          aria-controls="more-filters"
+          onClick={() => setShowMore((current) => !current)}
+          className={`${fieldClass} col-span-2 px-4 font-semibold hover:bg-[color:var(--accent-soft)] sm:ml-auto`}
         >
-          <option value="">Any price</option>
-          {bandCounts.map((count, index) =>
-            count > 0 || band === index ? (
-              <option key={index} value={index}>
-                {priceBandLabel(index)} ({count})
-              </option>
-            ) : null,
-          )}
-        </select>
-        <select
-          value={sort}
-          onChange={(event) => setSort(event.target.value as SortKey)}
-          className={selectClass}
-          aria-label="Sort"
-        >
-          <option value="price">Cheapest first</option>
-          <option value="drop">Biggest drop (7 days)</option>
-          <option value="name">A to Z</option>
-        </select>
-        <p className="theme-subtle col-span-2 text-xs sm:ml-auto">
-          {rows.length} destinations · {month ? monthLabel(month) : `${monthLabel(months[0])} to ${monthLabel(months[months.length - 1])}`}{" "}
-          · updated {crawled}
-        </p>
+          {showMore ? "Fewer filters" : "More filters"}
+          {moreCount > 0 ? ` (${moreCount})` : ""}
+        </button>
       </div>
 
-      {stayNote ? <p className="theme-subtle text-xs">{stayNote}</p> : null}
-
-      {cheapest && sort === "price" ? (
-        <p className="theme-muted text-sm">
-          Cheapest right now: <span className="theme-text font-semibold">{cheapest.destination.name}</span> for{" "}
-          <span className="theme-text font-semibold">{euro.format(cheapest.best.fare.price)}</span> in{" "}
-          {monthLabel(cheapest.best.month)}
-          {nightsLabel(cheapest.best.fare) ? `, ${nightsLabel(cheapest.best.fare)}` : ""}.
-        </p>
+      {showMore ? (
+        <div id="more-filters" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <select
+            value={trip}
+            onChange={(event) => changeTrip(event.target.value as FlightTrip)}
+            className={fieldClass}
+            aria-label="Trip type"
+          >
+            <option value="roundTrip">Round trip</option>
+            <option value="oneWay">One way</option>
+          </select>
+          <select
+            value={region}
+            onChange={(event) => changeRegion(event.target.value as RegionFilter)}
+            className={fieldClass}
+            aria-label="Region"
+          >
+            {REGIONS.map((option) => (
+              <option key={option} value={option}>
+                {option === "All" ? "Any region" : option}
+              </option>
+            ))}
+          </select>
+          <select
+            value={stay ?? ""}
+            onChange={(event) => changeStay((event.target.value || null) as FlightStay | null)}
+            disabled={trip !== "roundTrip"}
+            className={fieldClass}
+            aria-label="Trip length"
+          >
+            <option value="">Any trip length</option>
+            {FLIGHT_STAYS.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <select
+            value={sort}
+            onChange={(event) => setSort(event.target.value as SortKey)}
+            className={fieldClass}
+            aria-label="Sort"
+          >
+            <option value="price">Cheapest first</option>
+            <option value="deal">Furthest below usual</option>
+            <option value="name">A to Z</option>
+          </select>
+          <label className="col-span-2 flex items-center gap-2 px-1 py-1.5 text-sm">
+            <input
+              type="checkbox"
+              checked={slow}
+              onChange={(event) => update({ slow: event.target.checked })}
+              className="h-4 w-4 accent-[color:var(--accent)]"
+            />
+            Show very slow connections
+          </label>
+        </div>
       ) : null}
+
+      <p className="theme-subtle text-xs">
+        {rows.length} {rows.length === 1 ? "destination" : "destinations"} ·{" "}
+        {month ? monthLabel(month, "long") : `${monthLabel(months[0])} to ${monthLabel(months[months.length - 1])}`} ·
+        updated {crawled}
+      </p>
 
       {rows.length === 0 ? (
         <div className="theme-surface rounded-2xl p-5">
           <p className="theme-muted text-sm">No destinations match these filters.</p>
+          <button
+            type="button"
+            onClick={searchEverything}
+            className="mt-2 text-sm font-semibold text-[color:var(--accent)] underline-offset-2 hover:underline"
+          >
+            {query.trim() ? `Search every destination for “${query.trim()}”` : "Show every destination"}
+          </button>
         </div>
       ) : (
         <ul className="space-y-2.5">
@@ -748,10 +832,14 @@ export function FlightExplorer() {
       <p className="theme-subtle text-xs">
         Prices are the cheapest fares travellers found on Aviasales in the last days (Travelpayouts Data API),
         not live quotes: check the final price on the booking page, or compare the same dates on Trip.com and
-        Google Flights from a fare card. The bars under each destination are the departure months from{" "}
-        {monthLabel(months[0], "long")} to {monthLabel(months[months.length - 1], "long")}, coloured from that
-        destination&apos;s cheapest month (teal) to its most expensive (orange); grey means no fare, the
-        outlined bar is the month of the price shown.
+        Google Flights from a fare card. The usual price is the median of a destination&apos;s cheapest fare
+        per day since tracking began on {trackedSince}. Connections that take far longer than the fastest one
+        are hidden.
+        {stay && stayRoutes && stayRoutes.refreshed < stayRoutes.total
+          ? ` Trip lengths were refreshed for ${stayRoutes.refreshed} of ${stayRoutes.total} route-months in the latest crawl, the rest follow over the next days.`
+          : ""}{" "}
+        The bars are the departure months, coloured from that destination&apos;s cheapest month (teal) to its
+        most expensive (orange); grey means no fitting fare, the outlined bar is the month of the price shown.
       </p>
     </div>
   );

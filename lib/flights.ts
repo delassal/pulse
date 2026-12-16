@@ -1,6 +1,6 @@
 import countries from "i18n-iso-countries";
 import enLocale from "i18n-iso-countries/langs/en.json";
-import { cheapestFares, stayFor, stayNights } from "@/lib/flight-utils";
+import { cheapestFares, isWeekendTrip, stayFor, stayNights } from "@/lib/flight-utils";
 import type {
   FlightDestination,
   FlightFare,
@@ -295,6 +295,7 @@ async function crawlStays(
         daysBetween(before.staysAt, today) <= STAY_MAX_AGE_DAYS
       ) {
         fares.stays = before.stays;
+        fares.weekend = before.weekend;
         fares.staysAt = before.staysAt;
       }
     }
@@ -333,20 +334,22 @@ async function crawlStays(
       try {
         const fares = await fetchRouteMonth(token, task.code, task.month);
         const stays: NonNullable<FlightMonthFares["stays"]> = {};
+        let weekend: FlightFare | undefined;
         for (const raw of fares) {
           if (!Number.isFinite(raw.price) || raw.price <= 0) continue;
           if (!raw.departure_at?.startsWith(task.month) || !raw.return_at) continue;
           const nights = stayNights(raw.departure_at, raw.return_at);
           if (nights === null) continue;
           const stay = stayFor(nights);
-          if (!stays[stay] || raw.price < stays[stay].price) {
-            stays[stay] = {
-              ...normalizeFare(raw, false),
-              link: searchLink(task.code, raw.departure_at, raw.return_at),
-            };
-          }
+          const fare = {
+            ...normalizeFare(raw, false),
+            link: searchLink(task.code, raw.departure_at, raw.return_at),
+          };
+          if (!stays[stay] || fare.price < stays[stay].price) stays[stay] = fare;
+          if (isWeekendTrip(fare) && (!weekend || fare.price < weekend.price)) weekend = fare;
         }
         task.fares.stays = stays;
+        task.fares.weekend = weekend;
         task.fares.staysAt = today;
         refreshed += 1;
       } catch (reason) {
