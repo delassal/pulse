@@ -3,7 +3,7 @@ import type { GameState } from "@/components/games/types";
 export type PieceType = "I" | "J" | "L" | "O" | "S" | "T" | "Z";
 export type Cell = [x: number, y: number];
 
-export interface Piece {
+interface Piece {
   type: PieceType;
   rotation: number;
   x: number;

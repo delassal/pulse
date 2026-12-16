@@ -2,8 +2,9 @@ import { get, put } from "@vercel/blob";
 
 /**
  * JSON persistence in the project's private Vercel Blob store, shared by the daily jobs
- * (flight crawl, travel advisory tracking). Needs BLOB_READ_WRITE_TOKEN, which Vercel
- * sets once a Blob store is connected to the project.
+ * (flight crawl, travel advisory tracking). Vercel sets the credentials once a Blob store is
+ * connected to the project: BLOB_STORE_ID together with VERCEL_OIDC_TOKEN, or the older
+ * BLOB_READ_WRITE_TOKEN.
  */
 
 export function isBlobStoreConfigured() {

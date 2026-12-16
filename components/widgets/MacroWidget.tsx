@@ -11,11 +11,19 @@ import {
   type TooltipContentProps,
 } from "recharts";
 import { Card } from "@/components/ui/Card";
+import { fetchJson } from "@/components/ui/fetchJson";
+import {
+  changeColor,
+  formatMonthTick,
+  formatPct,
+  formatTooltipDay,
+  formatYearTick,
+} from "@/components/ui/format";
 import { useChartSize } from "@/components/ui/useChartSize";
 import { Flag, type FlagCode } from "@/components/ui/Flag";
 import { MacroIcon } from "@/components/ui/Icons";
 import { calcPctChange } from "@/lib/utils";
-import type { ApiError, MacroData, MacroIndicator, MacroRegionContext } from "@/types";
+import type { MacroData, MacroIndicator, MacroRegionContext } from "@/types";
 
 type ChangeBasis = "previous" | "year";
 type RegionId = MacroRegionContext["id"];
@@ -52,66 +60,23 @@ const REGION_SHORT: Record<RegionId, string> = {
 };
 
 function formatValue(value: number, unit: string) {
-  if (unit === "$") {
-    return `$${value.toFixed(2)}`;
+  switch (unit) {
+    case "$":
+      return `$${value.toFixed(2)}`;
+    case "rate":
+      return value.toFixed(4);
+    case "idx":
+      return value.toFixed(1);
+    default:
+      return `${value.toFixed(2)}${unit}`;
   }
-
-  if (unit === "rate") {
-    return value.toFixed(4);
-  }
-
-  if (unit === "%") {
-    return `${value.toFixed(2)}${unit}`;
-  }
-
-  if (unit === "idx") {
-    return value.toFixed(1);
-  }
-
-  if (unit === "pp") {
-    return `${value.toFixed(2)} pp`;
-  }
-
-  return `${value.toFixed(2)} ${unit}`;
 }
 
 function formatChange(change: number, unit: string, basis: ChangeBasis = "previous") {
-  const suffix = basis === "year" ? "vs previous year" : "vs previous";
-
-  if (unit === "$") {
-    return `${change > 0 ? "+" : ""}$${change.toFixed(2)} ${suffix}`;
-  }
-
-  if (unit === "rate") {
-    return `${change > 0 ? "+" : ""}${change.toFixed(4)} ${suffix}`;
-  }
-
-  if (unit === "%") {
-    return `${change > 0 ? "+" : ""}${change.toFixed(2)} pp ${suffix}`;
-  }
-
-  if (unit === "idx") {
-    return `${change > 0 ? "+" : ""}${change.toFixed(1)} ${suffix}`;
-  }
-
-  if (unit === "pp") {
-    return `${change > 0 ? "+" : ""}${change.toFixed(2)} pp ${suffix}`;
-  }
-
-  return `${change > 0 ? "+" : ""}${change.toFixed(2)} ${unit} ${suffix}`;
-}
-
-function formatPct(value: number) {
-  const sign = value > 0 ? "+" : "";
-  return `${sign}${value.toFixed(2)}%`;
-}
-
-function getChangeColor(change: number) {
-  return change > 0
-    ? "text-[color:var(--success)]"
-    : change < 0
-      ? "text-[color:var(--danger)]"
-      : "theme-muted";
+  const sign = change > 0 ? "+" : "";
+  // The difference between two percentages is in percentage points.
+  const value = unit === "%" ? `${change.toFixed(2)} pp` : formatValue(change, unit);
+  return `${sign}${value} ${basis === "year" ? "vs previous year" : "vs previous"}`;
 }
 
 /**
@@ -135,16 +100,6 @@ function getYearOverYearChange(
   return latest && priorYear ? latest[key] - priorYear[key] : null;
 }
 
-function formatYearTick(value: string) {
-  return value.slice(0, 4);
-}
-
-function formatMonthTick(value: string) {
-  return new Intl.DateTimeFormat("en-US", { month: "short" }).format(
-    new Date(`${value}T00:00:00`),
-  );
-}
-
 function formatDayTick(value: string) {
   return new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit" }).format(
     new Date(`${value}T00:00:00`),
@@ -155,14 +110,6 @@ function formatTooltipMonth(value: string) {
   return new Intl.DateTimeFormat("de-DE", {
     year: "numeric",
     month: "long",
-  }).format(new Date(`${value}T00:00:00`));
-}
-
-function formatTooltipDay(value: string) {
-  return new Intl.DateTimeFormat("de-DE", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
   }).format(new Date(`${value}T00:00:00`));
 }
 
@@ -319,27 +266,25 @@ function MarketChart({
   );
 }
 
-function renderRegionTooltip() {
-  return function RegionTooltip({ active, payload, label }: TooltipContentProps) {
-    if (!active || !payload?.length || typeof label !== "string") {
-      return null;
-    }
+function RegionTooltip({ active, payload, label }: TooltipContentProps) {
+  if (!active || !payload?.length || typeof label !== "string") {
+    return null;
+  }
 
-    const inflationValue = payload.find((entry) => entry.dataKey === "inflation")?.value;
-    const policyRateValue = payload.find((entry) => entry.dataKey === "policyRate")?.value;
+  const inflationValue = payload.find((entry) => entry.dataKey === "inflation")?.value;
+  const policyRateValue = payload.find((entry) => entry.dataKey === "policyRate")?.value;
 
-    return (
-      <div className="theme-tooltip rounded-xl px-3 py-2">
-        <p className="theme-muted text-xs font-medium">{formatTooltipMonth(label)}</p>
-        <p className="mt-1 text-xs text-[color:#dc2626]">
-          Inflation: {typeof inflationValue === "number" ? `${inflationValue.toFixed(2)}%` : "-"}
-        </p>
-        <p className="text-xs text-[color:#2563eb]">
-          Policy rate: {typeof policyRateValue === "number" ? `${policyRateValue.toFixed(2)}%` : "-"}
-        </p>
-      </div>
-    );
-  };
+  return (
+    <div className="theme-tooltip rounded-xl px-3 py-2">
+      <p className="theme-muted text-xs font-medium">{formatTooltipMonth(label)}</p>
+      <p className="mt-1 text-xs text-[color:#dc2626]">
+        Inflation: {typeof inflationValue === "number" ? `${inflationValue.toFixed(2)}%` : "-"}
+      </p>
+      <p className="text-xs text-[color:#2563eb]">
+        Policy rate: {typeof policyRateValue === "number" ? `${policyRateValue.toFixed(2)}%` : "-"}
+      </p>
+    </div>
+  );
 }
 
 function RegionMacroChart({
@@ -381,7 +326,7 @@ function RegionMacroChart({
               (dataMax: number) => dataMax + Math.max(Math.abs(dataMax) * 0.08, 0.2),
             ]}
           />
-          <Tooltip content={renderRegionTooltip()} />
+          <Tooltip content={RegionTooltip} />
           <Line
             type="monotone"
             dataKey="inflation"
@@ -419,7 +364,7 @@ function MarketCard({ indicator, range }: { indicator: MacroIndicator; range: Ma
       <div className="flex items-baseline justify-between gap-2">
         <p className="theme-muted text-xs">{indicator.label}</p>
         {rangeChangePct !== null ? (
-          <p className={`text-xs font-medium ${getChangeColor(rangeChangePct)}`}>
+          <p className={`text-xs font-medium ${changeColor(rangeChangePct)}`}>
             {formatPct(rangeChangePct)} · {rangeLabel}
           </p>
         ) : null}
@@ -427,7 +372,7 @@ function MarketCard({ indicator, range }: { indicator: MacroIndicator; range: Ma
       <p className="theme-text mt-1 text-2xl font-semibold">
         {formatValue(indicator.value, indicator.unit)}
       </p>
-      <p className={`mt-1 text-xs ${getChangeColor(change)}`}>
+      <p className={`mt-1 text-xs ${changeColor(change)}`}>
         {formatChange(change, indicator.unit)}
       </p>
       {explainer ? (
@@ -507,18 +452,7 @@ export function MacroWidget() {
 
   const { data, isLoading, isError, error } = useQuery<MacroData, Error>({
     queryKey: ["macro"],
-    queryFn: async () => {
-      const response = await fetch("/api/macro");
-      const payload = (await response.json()) as MacroData | ApiError;
-
-      if (!response.ok) {
-        throw new Error(
-          "error" in payload ? payload.error : "Macro request failed",
-        );
-      }
-
-      return payload as MacroData;
-    },
+    queryFn: () => fetchJson<MacroData>("/api/macro"),
   });
 
   if (isLoading) {

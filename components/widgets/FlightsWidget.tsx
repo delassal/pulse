@@ -2,36 +2,17 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
+import { formatPrice, monthName } from "@/components/flights/format";
 import { Card } from "@/components/ui/Card";
+import { fetchJson } from "@/components/ui/fetchJson";
 import { PlaneIcon } from "@/components/ui/Icons";
-import type { ApiError, FlightSummary } from "@/types";
-
-const euro = new Intl.NumberFormat("de-DE", {
-  style: "currency",
-  currency: "EUR",
-  maximumFractionDigits: 0,
-});
-
-function monthName(month: string) {
-  const [year, mon] = month.split("-").map(Number);
-  return new Date(Date.UTC(year, mon - 1, 1)).toLocaleString("en-GB", {
-    month: "short",
-    timeZone: "UTC",
-  });
-}
+import type { FlightSummary } from "@/types";
 
 /** Teaser for /flights: the three cheapest long-haul round trips of a holiday's length. */
 export function FlightsWidget() {
   const { data, isError } = useQuery<FlightSummary, Error>({
     queryKey: ["flights", "summary"],
-    queryFn: async () => {
-      const response = await fetch("/api/flights/summary");
-      const payload = (await response.json()) as FlightSummary | ApiError;
-      if (!response.ok || "error" in payload) {
-        throw new Error("error" in payload ? payload.error : "Flight request failed");
-      }
-      return payload;
-    },
+    queryFn: () => fetchJson<FlightSummary>("/api/flights/summary"),
     refetchInterval: false,
     staleTime: 15 * 60_000,
   });
@@ -59,7 +40,7 @@ export function FlightsWidget() {
                     {monthName(fare.month)}
                     {fare.nights ? ` · ${fare.nights} ${fare.nights === 1 ? "night" : "nights"}` : ""}
                   </span>
-                  <span className="flex-none font-semibold tabular-nums">{euro.format(fare.price)}</span>
+                  <span className="flex-none font-semibold tabular-nums">{formatPrice(fare.price)}</span>
                 </li>
               ))}
             </ul>

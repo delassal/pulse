@@ -8,7 +8,7 @@ export interface SeriesPoint {
   value: number;
 }
 
-export function latestWithChange(points: SeriesPoint[]) {
+function latestWithChange(points: SeriesPoint[]) {
   if (points.length < 2) {
     throw new Error("Insufficient series points");
   }
@@ -22,7 +22,7 @@ export function latestWithChange(points: SeriesPoint[]) {
   };
 }
 
-export function toHistory(points: SeriesPoint[], maxPoints: number) {
+function toHistory(points: SeriesPoint[], maxPoints: number) {
   const seriesEndDate = new Date().toISOString().slice(0, 10);
 
   return points

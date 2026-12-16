@@ -2,6 +2,8 @@
 
 This document lists all internal API routes used by Pulse.
 
+On server-side errors every route returns `{ error: string }` with status 500.
+
 ## GET /api/etf
 
 Purpose: Returns normalized data for the configured ETFs (S&P 500 IDUS.L, STOXX 600 EXSA.DE, EM IMI EIMU.L, FTSE All-World VWCE.DE). Sourced from the Yahoo Finance chart API.
@@ -32,15 +34,12 @@ Purpose: Returns grouped market + macro indicators for a concise morning briefin
 
 Sources that fail or take longer than 12 s are left out and `sources` then contains `"partial"`. Complete results are cached for 15 min, partial ones for 1 min.
 
-Current indicator set:
-- Markets Today: VIX, EUR/USD, Oil (WTI), Gold
-- Macro Environment: Inflation + policy rate by region (EU, UK, US, Russia, China), plus PMI
+Indicators: VIX, EUR/USD, oil (WTI) and gold as markets; inflation and policy rate for the EU, UK, US, Russia and China.
 
 Response:
-- marketsToday: { id: string; label: string; value: number; change?: number; unit: string; history?: { date: string; value: number }[] }[]
-- regions: { id: "eu" | "uk" | "us" | "russia" | "china"; label: string; inflation: Indicator; policyRate: Indicator; history: { date: string; inflation: number; policyRate: number }[] }[]
-- macroEnvironment: flat indicator list used for compatibility and extensions
-- indicators: flat list of all indicators (backward-compatibility)
+- marketsToday: Indicator[]
+  - Indicator: { id: string; label: string; value: number; change?: number; unit: string; history?: { date: string; value: number }[] } (market history is daily for the last year, weekly before that)
+- regions: { id: "eu" | "uk" | "us" | "russia" | "china"; label: string; inflation: Indicator; policyRate: Indicator; history: { date: string; inflation: number; policyRate: number }[] }[] (the `history` inside `inflation` and `policyRate` holds only the latest point)
 - sources: string[]
 - updatedAt: string (ISO timestamp)
 
@@ -57,6 +56,7 @@ Response:
 - unit: string
 - condition: string
 - weatherCode: number
+- forecast?: { min: number; max: number } (today)
 - updatedAt: string (ISO timestamp)
 
 ## GET /api/gym
@@ -65,7 +65,7 @@ Purpose: Returns current gym occupancy for Fitness First club 2405764950.
 
 Implementation notes:
 - Source endpoint: https://www.fitnessfirst.de/club/api/usage/week/2405764950
-- Uses only the current slot from the day marked as today.
+- Uses the day marked as today; slots later in the day are Fitness First's forecast (`isFuture`).
 
 Response:
 - clubId: string
@@ -75,6 +75,7 @@ Response:
 - day: string
 - startTime: string (HH:mm:ss)
 - endTime: string (HH:mm:ss)
+- timeline: { startTime: string; endTime: string; percentage: number; level: LOW | MEDIUM | HIGH; isCurrent: boolean; isFuture: boolean }[]
 - updatedAt: string (ISO timestamp)
 
 ## GET /api/news
@@ -92,12 +93,6 @@ Purpose: Returns current occupancy for the configured M-Bäder areas (Dantebad p
 Response:
 - pools: { id: string; name: string; current: number; max: number; percentage: number; level: LOW | MEDIUM | HIGH }[]
 - updatedAt: string (ISO timestamp)
-
-## Error format
-
-All routes return this shape on server-side errors:
-
-- error: string
 
 ## GET /api/travel
 
@@ -153,8 +148,9 @@ Purpose: Returns the latest flight snapshot and the price history for `/flights`
 
 Response:
 - snapshot: { origin; currency; crawledAt; months: string[]; requests; failedRequests; stayRoutes?: { refreshed; total }; destinations: Record<code, Destination> } | null
-  - Destination: { code; name; country; countryCode; region; months: Record<YYYY-MM, { oneWay?: Fare; roundTrip?: Fare; stays?: { short?: Fare; week?: Fare; twoWeeks?: Fare; long?: Fare }; staysAt?: string }> }
-  - `roundTrip` is the month's cheapest round trip whatever the length of stay; `stays` holds the cheapest one per length of stay (up to 4 nights, 5-9, 10-16, 17 or more)
+  - Destination: { code; name; country; countryCode; region; coordinates?: [lon, lat]; months: Record<YYYY-MM, { oneWay?: Fare; roundTrip?: Fare; stays?: { short?: Fare; week?: Fare; twoWeeks?: Fare; long?: Fare }; weekend?: Fare; staysAt?: string }> }
+  - `roundTrip` is the month's cheapest round trip whatever the length of stay; `stays` holds the cheapest one per length of stay (up to 4 nights, 5-9, 10-16, 17 or more), `weekend` the cheapest nonstop trip from Thu/Fri to Sun/Mon
+  - City coordinates missing from a snapshot are filled in by the route
   - Fare: { price; departureAt; returnAt; airline; transfers; returnTransfers; duration; link }
 - history: { days: string[]; series: Record<code, [oneWay | null, roundTrip | null][]> } | null
 - notice?: string (set while there is no data yet)
@@ -174,4 +170,4 @@ Purpose: Daily job (Vercel Cron, 05:00 UTC, `Authorization: Bearer $CRON_SECRET`
 
 Two passes against the Travelpayouts `prices_for_dates` endpoint:
 1. Month overview: 12 months x one-way/round trip with `unique=true` (24 requests), the cheapest fare per destination and month.
-2. Lengths of stay: one request per route-month that has a round-trip fare (about 1,100), keeping the cheapest round trip per length of stay. Paced at one request per 220 ms and time-boxed so the whole crawl stays inside the 300 s function limit; route-months it does not reach keep their fares from the previous snapshot (for up to 4 days) and go first on the next run. The pass stops early after three HTTP 429 responses or when its first 12 requests all fail; the month overview is saved either way.
+2. Lengths of stay: one request per route-month that has a round-trip fare (about 1,100), keeping the cheapest round trip per length of stay and the cheapest nonstop weekend trip. Paced at one request per 220 ms and time-boxed so the whole crawl stays inside the 300 s function limit; route-months it does not reach keep their fares from the previous snapshot (for up to 4 days) and go first on the next run. The pass stops early after three HTTP 429 responses or when its first 12 requests all fail; the month overview is saved either way.

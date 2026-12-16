@@ -2,7 +2,8 @@
 
 import { useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { ApiError, NewsData, WeatherData } from "@/types";
+import { fetchJson } from "@/components/ui/fetchJson";
+import type { NewsData, WeatherData } from "@/types";
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -42,12 +43,7 @@ function Skeleton({ className }: { className?: string }) {
 function WeatherSection() {
   const { data, isLoading } = useQuery<WeatherData, Error>({
     queryKey: ["weather", "Munich"],
-    queryFn: async () => {
-      const res = await fetch("/api/weather?city=Munich");
-      const payload = (await res.json()) as WeatherData | ApiError;
-      if (!res.ok) throw new Error("error" in payload ? payload.error : "Weather failed");
-      return payload as WeatherData;
-    },
+    queryFn: () => fetchJson<WeatherData>("/api/weather?city=Munich"),
   });
 
   if (isLoading) {
@@ -84,12 +80,7 @@ function WeatherSection() {
 function NewsSection() {
   const { data, isLoading } = useQuery<NewsData, Error>({
     queryKey: ["news"],
-    queryFn: async () => {
-      const res = await fetch("/api/news");
-      const payload = (await res.json()) as NewsData | ApiError;
-      if (!res.ok) throw new Error("error" in payload ? payload.error : "News failed");
-      return payload as NewsData;
-    },
+    queryFn: () => fetchJson<NewsData>("/api/news"),
     staleTime: 15 * 60 * 1000,
   });
 
@@ -141,10 +132,7 @@ export function DailyBriefingWidget() {
   ).split("|");
 
   return (
-    <div
-      className="theme-surface mb-6 w-full rounded-2xl px-5 py-4 shadow-[var(--shadow)]"
-      style={{ border: "1px solid var(--border)" }}
-    >
+    <div className="theme-surface mb-6 w-full rounded-2xl px-5 py-4">
       <div className="flex flex-col gap-5 sm:flex-row sm:gap-0 sm:divide-x sm:divide-[color:var(--border)]">
         {/* Greeting + date */}
         <div className="flex flex-col justify-center gap-0.5 sm:pr-6">

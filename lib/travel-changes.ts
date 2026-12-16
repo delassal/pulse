@@ -12,7 +12,9 @@ import type {
  */
 
 /** Last level on record: [severity, label as published]. */
-export type TravelLevel = [TravelSeverity, string];
+type TravelLevel = [TravelSeverity, string];
+
+type PendingLevels = Record<string, { level: TravelLevel; date: string }>;
 
 export interface TravelHistoryState {
   /** Last comparison run, ISO timestamp. */
@@ -23,7 +25,7 @@ export interface TravelHistoryState {
   levelsAt: Partial<Record<TravelSourceId, string>>;
   levels: Partial<Record<TravelSourceId, Record<string, TravelLevel>>>;
   /** Differing levels seen in the latest run only, waiting for a second run to confirm them. */
-  pending?: Partial<Record<TravelSourceId, Record<string, { level: TravelLevel; date: string }>>>;
+  pending?: Partial<Record<TravelSourceId, PendingLevels>>;
   /** Newest first. */
   changes: TravelChange[];
 }
@@ -33,11 +35,7 @@ export interface TravelHistoryState {
 const MAX_CHANGES_PER_RUN = 40;
 const MAX_CHANGES_KEPT = 3000;
 
-export function emptyTravelHistory(): TravelHistoryState {
-  return { checkedAt: null, trackingSince: {}, levelsAt: {}, levels: {}, changes: [] };
-}
-
-export interface TrackResult {
+interface TrackResult {
   state: TravelHistoryState;
   added: TravelChange[];
   /** Sources left untouched: unavailable today, or with an implausible number of changes. */
@@ -47,18 +45,15 @@ export interface TrackResult {
 /**
  * Compares today's advisories with the levels on record and returns the updated state.
  *
- * With `confirm` (the default, meant for daily runs) a new level only counts once two
- * consecutive runs agree on it: the feeds occasionally publish a wrong level for a day
- * (the US feed once listed Lebanon as Level 1 between two Level 4 entries). The change
- * is still dated to the day it was first published or seen.
+ * A new level only counts once two consecutive runs agree on it: the feeds occasionally
+ * publish a wrong level for a day (the US feed once listed Lebanon as Level 1 between two
+ * Level 4 entries). The change is still dated to the day it was first published or seen.
  */
 export function trackTravelChanges(
-  previous: TravelHistoryState | null,
+  base: TravelHistoryState,
   data: TravelAdvisoryData,
   now = new Date(),
-  { confirm = true }: { confirm?: boolean } = {},
 ): TrackResult {
-  const base = previous ?? emptyTravelHistory();
   const nowIso = now.toISOString();
   const today = nowIso.slice(0, 10);
 
@@ -84,7 +79,7 @@ export function trackTravelChanges(
     const wasPending = base.pending?.[source.id] ?? {};
     // Countries missing from today's feed keep their last level on record.
     const levels: Record<string, TravelLevel> = { ...known };
-    const pending: Record<string, { level: TravelLevel; date: string }> = {};
+    const pending: PendingLevels = {};
     const changes: TravelChange[] = [];
     let differing = 0;
 
@@ -101,7 +96,7 @@ export function trackTravelChanges(
       differing += 1;
 
       const seenBefore = wasPending[country.iso2];
-      if (confirm && seenBefore?.level[0] !== advisory.severity) {
+      if (seenBefore?.level[0] !== advisory.severity) {
         // The source's own publication date when it falls after the levels on record;
         // otherwise the page was last edited earlier and the change is dated to this run.
         const published = advisory.updatedAt;
@@ -113,16 +108,9 @@ export function trackTravelChanges(
         continue;
       }
 
-      const published = advisory.updatedAt;
-      const date =
-        seenBefore?.date ??
-        (published && published <= nowIso && (!knownAt || published > knownAt)
-          ? published.slice(0, 10)
-          : today);
-
       levels[country.iso2] = current;
       changes.push({
-        date,
+        date: seenBefore.date,
         iso2: country.iso2,
         name: country.name,
         source: source.id,

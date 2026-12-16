@@ -138,7 +138,7 @@ export default function DashboardPage() {
           Contact:{" "}
           <a
             href="https://danielelassal.com"
-            className="hover:theme-text underline underline-offset-2"
+            className="underline underline-offset-2"
             target="_blank"
           >
             danielelassal.com

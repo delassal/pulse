@@ -33,7 +33,7 @@ export function LastUpdated() {
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(() =>
     mostRecentDataUpdatedAt(queryClient),
   );
-  const [now, setNow] = useState<number | null>(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     const unsubscribe = queryClient.getQueryCache().subscribe(() => {
@@ -48,7 +48,7 @@ export function LastUpdated() {
     };
   }, [queryClient]);
 
-  if (lastUpdatedAt === null || now === null) return null;
+  if (lastUpdatedAt === null) return null;
 
   return (
     <p className="theme-subtle text-xs" suppressHydrationWarning>

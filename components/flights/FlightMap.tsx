@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { formatPrice } from "@/components/flights/format";
 import { MapControls } from "@/components/map/MapControls";
+import { useEscape } from "@/components/map/useEscape";
 import { IDENTITY, fitBox, useMapView, type MapPoint, type Transform } from "@/components/map/useMapView";
 import { MAP_HEIGHT, MAP_WIDTH, WORLD, projectPoint } from "@/components/map/world";
 
@@ -16,7 +18,6 @@ export interface FlightMapPlace {
 
 interface FlightMapProps {
   places: FlightMapPlace[];
-  formatPrice: (price: number) => string;
   selected: string | null;
   onSelect: (code: string | null) => void;
   /** Details for the selected place, shown in a popup next to it. */
@@ -79,7 +80,7 @@ function fitPlaces(places: Placed[]): Transform {
   );
 }
 
-export function FlightMap({ places, formatPrice, selected, onSelect, popup }: FlightMapProps) {
+export function FlightMap({ places, selected, onSelect, popup }: FlightMapProps) {
   const placed = useMemo<Placed[]>(
     () =>
       places
@@ -112,15 +113,8 @@ export function FlightMap({ places, formatPrice, selected, onSelect, popup }: Fl
     setTransform(fitPlaces(placed));
   }
 
-  useEffect(() => {
-    if (!selected) return;
-
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onSelect(null);
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selected, onSelect]);
+  const clearSelection = useCallback(() => onSelect(null), [onSelect]);
+  useEscape(selected !== null, clearSelection);
 
   /** Screen pixels per map unit. */
   const scale = (width / MAP_WIDTH) * transform.k;
@@ -161,7 +155,7 @@ export function FlightMap({ places, formatPrice, selected, onSelect, popup }: Fl
       result.set(place.code, { text, width: labelWidth });
     }
     return result;
-  }, [placed, transform, width, selected, formatPrice]);
+  }, [placed, transform, width, selected]);
 
   const selectedPlace = placed.find((place) => place.code === selected) ?? null;
   const transition = dragging ? "none" : "transform 350ms ease";
@@ -180,7 +174,7 @@ export function FlightMap({ places, formatPrice, selected, onSelect, popup }: Fl
           aria-label="World map of fares from Munich. The list view has the same destinations."
           {...pointerHandlers}
           onClick={() => {
-            if (!wasDragged()) onSelect(null);
+            if (!wasDragged()) clearSelection();
           }}
         >
           <g

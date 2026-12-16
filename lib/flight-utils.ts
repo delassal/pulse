@@ -36,7 +36,7 @@ export function stayFor(nights: number): FlightStay {
 }
 
 /** Every cached fare of one destination-month for a trip type. */
-export function fareCandidates(fares: FlightMonthFares | undefined, trip: FlightTrip): FlightFare[] {
+function fareCandidates(fares: FlightMonthFares | undefined, trip: FlightTrip): FlightFare[] {
   if (!fares) return [];
   const all =
     trip === "oneWay"
@@ -132,13 +132,8 @@ function cheapestFare(destination: FlightDestination, trip: FlightTrip): FareMat
   return best;
 }
 
-export interface CheapestFares {
-  oneWay: FareMatch | null;
-  roundTrip: FareMatch | null;
-}
-
 /** Cheapest one-way and round-trip fare of a destination across all months. */
-export function cheapestFares(destination: FlightDestination): CheapestFares {
+export function cheapestFares(destination: FlightDestination) {
   return {
     oneWay: cheapestFare(destination, "oneWay"),
     roundTrip: cheapestFare(destination, "roundTrip"),

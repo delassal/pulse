@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { MapControls } from "@/components/map/MapControls";
+import { useEscape } from "@/components/map/useEscape";
 import { IDENTITY, fitBox, useMapView, type MapPoint, type Transform } from "@/components/map/useMapView";
 import { MAP_HEIGHT, MAP_WIDTH, WORLD, type MapShape } from "@/components/map/world";
 import { SEVERITY_COLOR, SOURCE_HOME, severityFor } from "@/lib/travel-meta";
@@ -46,15 +47,8 @@ export function TravelMap({ countries, view, selected, focus, onSelect, popup }:
   // Popup anchor in untransformed map units, so it follows zoom and pan.
   const [anchor, setAnchor] = useState<MapPoint | null>(null);
 
-  useEffect(() => {
-    if (!selected) return;
-
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onSelect(null);
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selected, onSelect]);
+  const clearSelection = useCallback(() => onSelect(null), [onSelect]);
+  useEscape(selected !== null, clearSelection);
 
   const byKey = useMemo(() => {
     const map = new Map<string, TravelCountry>();
@@ -99,8 +93,7 @@ export function TravelMap({ countries, view, selected, focus, onSelect, popup }:
   }
 
   function handleBackgroundClick() {
-    if (wasDragged()) return;
-    onSelect(null);
+    if (!wasDragged()) clearSelection();
   }
 
   return (

@@ -19,7 +19,7 @@ const MAX_ZOOM = 10;
 const POPUP_WIDTH = 296;
 const POPUP_GAP = 10;
 
-export function clampTransform(t: Transform): Transform {
+function clampTransform(t: Transform): Transform {
   const k = Math.min(MAX_ZOOM, Math.max(1, t.k));
   const minX = MAP_WIDTH - MAP_WIDTH * k;
   const minY = MAP_HEIGHT - MAP_HEIGHT * k;

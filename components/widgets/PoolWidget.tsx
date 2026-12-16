@@ -2,32 +2,15 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/Card";
+import { fetchJson } from "@/components/ui/fetchJson";
 import { PoolIcon } from "@/components/ui/Icons";
-import type { ApiError, OccupancyLevel, PoolData } from "@/types";
-
-const LEVEL_COLOR: Record<OccupancyLevel, string> = {
-  LOW: "var(--success)",
-  MEDIUM: "var(--warning)",
-  HIGH: "var(--danger)",
-};
-
-const LEVEL_LABEL: Record<OccupancyLevel, string> = {
-  LOW: "Low",
-  MEDIUM: "Medium",
-  HIGH: "High",
-};
+import { LEVEL_COLOR, LEVEL_LABEL } from "@/components/ui/occupancy";
+import type { PoolData } from "@/types";
 
 export function PoolWidget() {
   const { data, isLoading, isError, error } = useQuery<PoolData, Error>({
     queryKey: ["pool"],
-    queryFn: async () => {
-      const res = await fetch("/api/pool");
-      const payload = (await res.json()) as PoolData | ApiError;
-      if (!res.ok) {
-        throw new Error("error" in payload ? payload.error : "Pool request failed");
-      }
-      return payload as PoolData;
-    },
+    queryFn: () => fetchJson<PoolData>("/api/pool"),
   });
 
   if (isLoading) {

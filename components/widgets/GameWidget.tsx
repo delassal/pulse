@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useBestScore } from "@/components/games/best-score";
+import { formatScore } from "@/components/games/GameUi";
 import type { GameId } from "@/components/games/types";
 import { Card } from "@/components/ui/Card";
 
@@ -28,7 +29,7 @@ export function GameWidget({
     >
       <Card
         title={title}
-        subtitle={best > 0 ? `Best score ${best.toLocaleString("de-DE")}` : "No score yet"}
+        subtitle={best > 0 ? `Best score ${formatScore(best)}` : "No score yet"}
         icon={icon}
       >
         {children}

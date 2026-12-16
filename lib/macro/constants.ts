@@ -1,6 +1,8 @@
 // Source URLs and shared constants for the macro data layer.
 // FRED is deliberately not used: it never answers requests from Vercel.
 
+import type { MacroRegionContext } from "@/types";
+
 export const BLS_US_CPI_URL = "https://api.bls.gov/publicAPI/v2/timeseries/data/";
 export const BIS_CPI_URL = "https://stats.bis.org/api/v1/data/WS_LONG_CPI";
 export const BIS_POLICY_RATE_URL = "https://stats.bis.org/api/v1/data/WS_CBPOL";
@@ -21,10 +23,8 @@ export const DISPLAY_START_DATE = "2020-01-01";
 export const MARKET_HISTORY_POINTS = 1320;
 export const MACRO_HISTORY_POINTS = 3000;
 
-export type RegionId = "eu" | "uk" | "us" | "russia" | "china";
-
 export interface RegionSeriesConfig {
-  id: RegionId;
+  id: MacroRegionContext["id"];
   label: string;
   /** Area code in the BIS datasets (XM = euro area). */
   bisArea: string;

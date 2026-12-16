@@ -14,6 +14,14 @@ import {
   type TooltipContentProps,
 } from "recharts";
 import { Card } from "@/components/ui/Card";
+import { fetchJson } from "@/components/ui/fetchJson";
+import {
+  changeColor,
+  formatMonthTick,
+  formatPct,
+  formatTooltipDay,
+  formatYearTick,
+} from "@/components/ui/format";
 import { useChartSize } from "@/components/ui/useChartSize";
 import {
   AsiaOutlineIcon,
@@ -21,7 +29,7 @@ import {
   UsOutlineIcon,
   WorldOutlineIcon,
 } from "@/components/ui/Icons";
-import type { ApiError, EtfData } from "@/types";
+import type { EtfData } from "@/types";
 import type { EtfConfig } from "@/lib/etf";
 import { calcPctChange } from "@/lib/utils";
 
@@ -31,11 +39,6 @@ function formatCurrency(value: number, currency: string) {
     currency,
     maximumFractionDigits: 2,
   }).format(value);
-}
-
-function formatPct(value: number) {
-  const sign = value > 0 ? "+" : "";
-  return `${sign}${value.toFixed(2)}%`;
 }
 
 function formatAsOf(value: string) {
@@ -52,20 +55,6 @@ function formatAsOf(value: string) {
   }).format(date);
 
   return `${day}. ${month} ${year} at ${time}`;
-}
-
-function formatTooltipDate(value: string) {
-  return new Intl.DateTimeFormat("de-DE", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  }).format(new Date(`${value}T00:00:00`));
-}
-
-function formatMonthTick(value: string) {
-  return new Intl.DateTimeFormat("en-US", { month: "short" }).format(
-    new Date(`${value}T00:00:00`),
-  );
 }
 
 interface Market {
@@ -124,15 +113,21 @@ function formatCloseDay(value: string) {
   return { weekday, day };
 }
 
-function pctColor(value: number) {
-  return value > 0
-    ? "text-[color:var(--success)]"
-    : value < 0
-      ? "text-[color:var(--danger)]"
-      : "theme-muted";
-}
-
 const RECENT_CLOSE_ROWS = 5;
+
+type Range = "ytd" | "5y" | "max";
+
+const RANGE_LABEL: Record<Range, string> = { ytd: "YTD", "5y": "5Y", max: "Max" };
+
+function historyForRange(data: EtfData, range: Range): EtfData["history"] {
+  if (range === "ytd") return data.history;
+  if (range === "max") return data.fullHistory;
+
+  const now = new Date();
+  const start = new Date(now.getFullYear() - 5, now.getMonth(), now.getDate());
+  const startDate = start.toISOString().slice(0, 10);
+  return data.fullHistory.filter((point) => point.date >= startDate);
+}
 
 function getYearTicks(history: EtfData["history"]) {
   if (history.length === 0) {
@@ -165,15 +160,8 @@ function getMonthTicks(history: EtfData["history"]) {
     .map((point) => point.date);
 }
 
-function formatYearTick(value: string) {
-  return new Intl.DateTimeFormat("en-US", { year: "numeric" }).format(
-    new Date(`${value}T00:00:00`),
-  );
-}
-
 function renderTooltip(currency: string) {
   return function TooltipContent({ active, label, payload }: TooltipContentProps) {
-
     if (!active || !payload?.length) {
       return null;
     }
@@ -188,7 +176,7 @@ function renderTooltip(currency: string) {
     return (
       <div className="theme-tooltip rounded-xl px-3 py-2">
         <p className="theme-muted text-xs font-medium">
-          {formatTooltipDate(String(label ?? point.date))}
+          {formatTooltipDay(String(label ?? point.date))}
         </p>
         <p className="theme-text mt-1 text-sm font-semibold">
           {formatCurrency(value, currency)}
@@ -217,23 +205,12 @@ interface EtfWidgetProps {
 
 export function EtfWidget({ etf }: EtfWidgetProps) {
   const [setChartContainerElement, chartSize] = useChartSize();
-  const [selectedRange, setSelectedRange] = useState<"ytd" | "5y" | "max">("ytd");
+  const [selectedRange, setSelectedRange] = useState<Range>("ytd");
   const cardClassName = etf.wide ? "col-span-full" : "";
 
   const { data, isLoading, isError, error } = useQuery<EtfData, Error>({
     queryKey: ["etf", etf.isin],
-    queryFn: async () => {
-      const response = await fetch(`/api/etf?isin=${encodeURIComponent(etf.isin)}`);
-      const payload = (await response.json()) as EtfData | ApiError;
-
-      if (!response.ok) {
-        throw new Error(
-          "error" in payload ? payload.error : "ETF request failed",
-        );
-      }
-
-      return payload as EtfData;
-    },
+    queryFn: () => fetchJson<EtfData>(`/api/etf?isin=${encodeURIComponent(etf.isin)}`),
   });
 
   if (isLoading) {
@@ -252,41 +229,12 @@ export function EtfWidget({ etf }: EtfWidgetProps) {
     );
   }
 
-  // Get history based on selected range
-  const getHistoryForRange = (range: "ytd" | "5y" | "max"): EtfData["history"] => {
-    if (range === "ytd") {
-      return data.history;
-    }
-
-    const now = new Date();
-    let startDate: string;
-
-    if (range === "5y") {
-      const fiveYearsAgo = new Date(now.getFullYear() - 5, now.getMonth(), now.getDate());
-      startDate = fiveYearsAgo.toISOString().slice(0, 10);
-    } else {
-      // "max" - return all history
-      return data.fullHistory;
-    }
-
-    return data.fullHistory.filter((point) => point.date >= startDate);
-  };
-
-  // Calculate period change
-  const calculatePeriodChange = (history: EtfData["history"]): number => {
-    if (history.length < 2) return 0;
-    const first = history[0].price;
-    const last = history[history.length - 1].price;
-    return calcPctChange(last, first);
-  };
-
-  const chartHistory = getHistoryForRange(selectedRange);
-  const periodChangePct = calculatePeriodChange(chartHistory);
-  const periodChangeColor = pctColor(periodChangePct);
-  const changeColor = pctColor(data.dailyChangePct);
+  const chartHistory = historyForRange(data, selectedRange);
+  const firstPrice = chartHistory[0]?.price;
+  const periodChangePct =
+    chartHistory.length < 2 ? 0 : calcPctChange(chartHistory[chartHistory.length - 1].price, firstPrice);
   const ticks = selectedRange === "ytd" ? getMonthTicks(chartHistory) : getYearTicks(chartHistory);
   const tickFormatter = selectedRange === "ytd" ? formatMonthTick : formatYearTick;
-  const lineType: "linear" | "monotone" = "monotone";
   const market = marketFor(data.symbol);
   const inTradingHours = isWithinTradingHours(market);
   const showDailyChange = selectedRange === "ytd" && inTradingHours;
@@ -303,8 +251,6 @@ export function EtfWidget({ etf }: EtfWidgetProps) {
         ? "var(--danger)"
         : "var(--subtle)"
     : "var(--muted)";
-  const firstHistoryPrice = chartHistory[0]?.price;
-  const referenceLineColor = "var(--muted)";
 
   return (
     <Card title={etf.displayName} subtitle={data.name} icon={getRegionIcon(etf.region)} className={cardClassName}>
@@ -330,7 +276,7 @@ export function EtfWidget({ etf }: EtfWidgetProps) {
                     selectedRange === range ? "theme-toggle-option-active" : ""
                   }`}
                 >
-                  {range === "ytd" ? "YTD" : range === "5y" ? "5Y" : "Max"}
+                  {RANGE_LABEL[range]}
                 </button>
               ))}
             </div>
@@ -342,15 +288,15 @@ export function EtfWidget({ etf }: EtfWidgetProps) {
                 {formatCurrency(data.price, data.currency)}
               </p>
               {showDailyChange ? (
-                <p className={`text-sm font-medium ${changeColor}`}>
+                <p className={`text-sm font-medium ${changeColor(data.dailyChangePct)}`}>
                   {formatPct(data.dailyChangePct)} today
                 </p>
               ) : null}
             </div>
 
-            <div className={`text-right ${periodChangeColor}`}>
+            <div className={`text-right ${changeColor(periodChangePct)}`}>
               <p className="theme-muted text-[11px] font-semibold uppercase tracking-[0.18em]">
-                {selectedRange === "ytd" ? "YTD" : selectedRange === "5y" ? "5Y" : "Max"}
+                {RANGE_LABEL[selectedRange]}
               </p>
               <p className="text-2xl font-semibold leading-none">
                 {formatPct(periodChangePct)}
@@ -383,21 +329,21 @@ export function EtfWidget({ etf }: EtfWidgetProps) {
                   </filter>
                 </defs>
                 <CartesianGrid stroke="var(--grid)" strokeDasharray="3 4" vertical={false} />
-                {firstHistoryPrice !== undefined ? (
+                {firstPrice !== undefined ? (
                   <ReferenceLine
-                    y={firstHistoryPrice}
-                    stroke={referenceLineColor}
+                    y={firstPrice}
+                    stroke="var(--muted)"
                     strokeDasharray="6 4"
                     strokeWidth={1.5}
                   />
                 ) : null}
-                  <YAxis
-                    hide
-                    domain={[
-                      (dataMin: number) => dataMin - Math.max(Math.abs(dataMin) * 0.01, 0.5),
-                      (dataMax: number) => dataMax + Math.max(Math.abs(dataMax) * 0.01, 0.5),
-                    ]}
-                  />
+                <YAxis
+                  hide
+                  domain={[
+                    (dataMin: number) => dataMin - Math.max(Math.abs(dataMin) * 0.01, 0.5),
+                    (dataMax: number) => dataMax + Math.max(Math.abs(dataMax) * 0.01, 0.5),
+                  ]}
+                />
                 <XAxis
                   dataKey="date"
                   ticks={ticks}
@@ -419,7 +365,7 @@ export function EtfWidget({ etf }: EtfWidgetProps) {
                   fill={`url(#etf-fill-${etf.isin})`}
                 />
                 <Line
-                  type={lineType}
+                  type="monotone"
                   dataKey="price"
                   stroke={chartColor}
                   strokeWidth={2.8}
@@ -451,7 +397,7 @@ export function EtfWidget({ etf }: EtfWidgetProps) {
                         <td className="theme-text py-0.5 text-right font-medium">
                           {formatCurrency(close.price, data.currency)}
                         </td>
-                        <td className={`w-[4.5rem] py-0.5 text-right text-xs font-semibold ${pctColor(close.changePct)}`}>
+                        <td className={`w-[4.5rem] py-0.5 text-right text-xs font-semibold ${changeColor(close.changePct)}`}>
                           {formatPct(close.changePct)}
                         </td>
                       </tr>
@@ -478,7 +424,7 @@ export function EtfWidget({ etf }: EtfWidgetProps) {
                 {data.yearlyPerformance.map(({ year, changePct }) => (
                   <li key={year} className="theme-panel rounded-lg px-1 py-1.5 text-center">
                     <p className="theme-muted text-[11px] leading-none">{year}</p>
-                    <p className={`mt-1 text-xs font-semibold leading-none ${pctColor(changePct)}`}>
+                    <p className={`mt-1 text-xs font-semibold leading-none ${changeColor(changePct)}`}>
                       {changePct > 0 ? "+" : ""}
                       {changePct.toFixed(1)}%
                     </p>

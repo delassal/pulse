@@ -92,13 +92,13 @@ export interface NewsData {
   source: string;
 }
 
-export type GymUsageLevel = "LOW" | "MEDIUM" | "HIGH";
+export type OccupancyLevel = "LOW" | "MEDIUM" | "HIGH";
 
 export interface GymUsagePoint {
   startTime: string;
   endTime: string;
   percentage: number;
-  level: GymUsageLevel;
+  level: OccupancyLevel;
   isCurrent: boolean;
   /** Slot lies later today: the percentage is Fitness First's forecast, not a measurement. */
   isFuture: boolean;
@@ -107,7 +107,7 @@ export interface GymUsagePoint {
 export interface GymUsageData {
   clubId: string;
   currentPercentage: number | null;
-  level: GymUsageLevel | null;
+  level: OccupancyLevel | null;
   isOpen: boolean;
   day: string;
   startTime: string;
@@ -119,8 +119,6 @@ export interface GymUsageData {
 export interface ApiError {
   error: string;
 }
-
-export type OccupancyLevel = "LOW" | "MEDIUM" | "HIGH";
 
 export interface PoolArea {
   id: string;

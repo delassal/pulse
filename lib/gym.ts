@@ -1,21 +1,12 @@
-import type { GymUsageData, GymUsageLevel } from "@/types";
+import type { GymUsageData, GymUsagePoint } from "@/types";
 
 const FITNESS_FIRST_CLUB_ID = "2405764950";
 const FITNESS_FIRST_USAGE_URL =
   `https://www.fitnessfirst.de/club/api/usage/week/${FITNESS_FIRST_CLUB_ID}`;
 
-interface GymUsageItem {
-  startTime: string;
-  endTime: string;
-  percentage: number;
-  level: GymUsageLevel;
-  isCurrent: boolean;
-  isFuture: boolean;
-}
-
 interface GymUsageDay {
   data?: {
-    items?: GymUsageItem[];
+    items?: GymUsagePoint[];
   };
   isToday?: boolean;
 }
@@ -53,17 +44,14 @@ export async function getGymUsageData(): Promise<GymUsageData> {
     throw new Error("No gym usage timeline found for current day");
   }
 
-  const chartStartTime = timeline[0].startTime;
-  const chartEndTime = timeline[timeline.length - 1].endTime;
-
   return {
     clubId: FITNESS_FIRST_CLUB_ID,
     currentPercentage: currentSlot?.percentage ?? null,
     level: currentSlot?.level ?? null,
     isOpen: Boolean(currentSlot),
     day,
-    startTime: chartStartTime,
-    endTime: chartEndTime,
+    startTime: timeline[0].startTime,
+    endTime: timeline[timeline.length - 1].endTime,
     timeline: timeline.map((item) => ({
       startTime: item.startTime,
       endTime: item.endTime,

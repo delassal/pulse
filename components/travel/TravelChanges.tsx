@@ -4,22 +4,14 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Flag } from "@/components/ui/Flag";
 import { Swatch } from "@/components/travel/Swatch";
+import { fetchJson } from "@/components/ui/fetchJson";
 import { SOURCE_ORDER, TRAVEL_VIEWS, isRaised } from "@/lib/travel-meta";
-import type { ApiError, TravelChange, TravelChangeData, TravelSourceId } from "@/types";
-
-async function fetchTravelChanges(): Promise<TravelChangeData> {
-  const response = await fetch("/api/travel/changes");
-  const body = (await response.json()) as TravelChangeData | ApiError;
-  if (!response.ok || "error" in body) {
-    throw new Error("error" in body ? body.error : "Unable to load advisory changes");
-  }
-  return body;
-}
+import type { TravelChange, TravelChangeData, TravelSourceId } from "@/types";
 
 /** Shared by the dashboard card and the /travel page so both read one cached response. */
 export const TRAVEL_CHANGES_QUERY = {
   queryKey: ["travel", "changes"],
-  queryFn: fetchTravelChanges,
+  queryFn: () => fetchJson<TravelChangeData>("/api/travel/changes"),
   staleTime: 60 * 60 * 1000,
   refetchInterval: false,
 } as const;

@@ -1,14 +1,10 @@
+import { extractTag } from "@/lib/utils";
 import type { NewsData, NewsItem } from "@/types";
 
 // BBC World News RSS — free, no API key, reliable
 const FEED_URL = "https://feeds.bbci.co.uk/news/world/rss.xml";
 const FEED_SOURCE = "BBC World";
 const MAX_ITEMS = 5;
-
-function extractTag(xml: string, tag: string): string {
-  const match = xml.match(new RegExp(`<${tag}[^>]*>(?:<!\\[CDATA\\[)?(.*?)(?:\\]\\]>)?<\\/${tag}>`, "s"));
-  return match?.[1]?.trim() ?? "";
-}
 
 function parseItems(xml: string): NewsItem[] {
   const itemMatches = xml.matchAll(/<item>([\s\S]*?)<\/item>/g);

@@ -38,7 +38,7 @@ function setCachedData(key: string, data: MacroData): void {
 export async function GET() {
   try {
     const cacheKey = "macro";
-    
+
     const cached = getCachedData(cacheKey);
     if (cached) {
       return respond(cached);

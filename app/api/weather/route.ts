@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
   try {
     const city = request.nextUrl.searchParams.get("city") ?? "Munich";
     const cacheKey = `weather:${city}`;
-    
+
     const cached = getCachedData(cacheKey);
     if (cached) {
       return NextResponse.json(cached, {

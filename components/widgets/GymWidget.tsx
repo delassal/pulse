@@ -10,21 +10,11 @@ import {
   type TooltipContentProps,
 } from "recharts";
 import { Card } from "@/components/ui/Card";
+import { fetchJson } from "@/components/ui/fetchJson";
 import { useChartSize } from "@/components/ui/useChartSize";
 import { GymIcon } from "@/components/ui/Icons";
-import type { ApiError, GymUsageData, GymUsageLevel } from "@/types";
-
-const LEVEL_TEXT_COLOR: Record<GymUsageLevel, string> = {
-  LOW: "text-[color:var(--success)]",
-  MEDIUM: "text-[color:var(--warning)]",
-  HIGH: "text-[color:var(--danger)]",
-};
-
-const LEVEL_LABEL: Record<GymUsageLevel, string> = {
-  LOW: "Low",
-  MEDIUM: "Medium",
-  HIGH: "High",
-};
+import { LEVEL_COLOR, LEVEL_LABEL } from "@/components/ui/occupancy";
+import type { GymUsageData } from "@/types";
 
 // Past slots are muted, the current slot is solid, and the rest of today is
 // Fitness First's forecast, drawn in a lighter accent so it reads as an estimate.
@@ -36,57 +26,32 @@ const BAR_STYLE = {
 
 type BarKind = keyof typeof BAR_STYLE;
 
-function formatGymTooltipLabel(value: string) {
-  const [hours, minutes] = value.split(":");
-  return `${hours}:${minutes}`;
-}
+function GymTooltip({ active, label, payload }: TooltipContentProps) {
+  const value = payload?.[0]?.value;
 
-function renderGymTooltip() {
-  return function TooltipContent({ active, label, payload }: TooltipContentProps) {
+  if (!active || typeof value !== "number") {
+    return null;
+  }
 
-    if (!active || !payload?.length) {
-      return null;
-    }
+  const kind = (payload[0].payload as { kind?: BarKind } | undefined)?.kind;
 
-    const value = payload[0]?.value;
-    const kind = (payload[0]?.payload as { kind?: BarKind } | undefined)?.kind;
-
-    if (typeof value !== "number") {
-      return null;
-    }
-
-    return (
-      <div className="theme-tooltip rounded-xl px-3 py-2">
-        <p className="theme-muted text-xs font-medium">
-          {formatGymTooltipLabel(String(label ?? ""))}
-          {kind === "forecast" ? " · Forecast" : kind === "current" ? " · Now" : null}
-        </p>
-        <p className="theme-text mt-1 text-sm font-semibold">
-          {Math.round(value)}%
-        </p>
-      </div>
-    );
-  };
+  return (
+    <div className="theme-tooltip rounded-xl px-3 py-2">
+      <p className="theme-muted text-xs font-medium">
+        {label}
+        {kind === "forecast" ? " · Forecast" : kind === "current" ? " · Now" : null}
+      </p>
+      <p className="theme-text mt-1 text-sm font-semibold">{Math.round(value)}%</p>
+    </div>
+  );
 }
 
 export function GymWidget() {
   const [setChartContainerElement, chartSize] = useChartSize();
 
-
   const { data, isLoading, isError, error } = useQuery<GymUsageData, Error>({
-    queryKey: ["gym", "usage", "2405764950"],
-    queryFn: async () => {
-      const response = await fetch("/api/gym");
-      const payload = (await response.json()) as GymUsageData | ApiError;
-
-      if (!response.ok) {
-        throw new Error(
-          "error" in payload ? payload.error : "Gym usage request failed",
-        );
-      }
-
-      return payload as GymUsageData;
-    },
+    queryKey: ["gym"],
+    queryFn: () => fetchJson<GymUsageData>("/api/gym"),
   });
 
   if (isLoading) {
@@ -127,7 +92,7 @@ export function GymWidget() {
             : "Gym closed"}
         </p>
         {data.isOpen && data.level ? (
-          <p className={`text-sm font-medium ${LEVEL_TEXT_COLOR[data.level]}`}>
+          <p className="text-sm font-medium" style={{ color: LEVEL_COLOR[data.level] }}>
             {LEVEL_LABEL[data.level]} occupancy
           </p>
         ) : (
@@ -159,7 +124,7 @@ export function GymWidget() {
               />
               <Tooltip
                 cursor={{ fill: "var(--accent-soft)" }}
-                content={renderGymTooltip()}
+                content={GymTooltip}
               />
               <Bar dataKey="percentage" radius={[3, 3, 0, 0]}>
                 {chartData.map((entry) => (

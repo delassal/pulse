@@ -1,6 +1,6 @@
 # Pulse
 
-Pulse is a mobile-first personal morning-briefing dashboard MVP. It surfaces a quick daily snapshot:
+Pulse is a mobile-first personal morning-briefing dashboard. It surfaces a quick daily snapshot:
 
 - Daily briefing: greeting, Munich weather, and world news headlines
 - ETF snapshot for four positions (S&P 500, STOXX 600, EM IMI, and FTSE All-World in its own row below)
@@ -9,6 +9,7 @@ Pulse is a mobile-first personal morning-briefing dashboard MVP. It surfaces a q
 - Fitness First gym occupancy (club 2405764950, München Moosach)
 - Travel advisories world map (`/travel`): Germany, US, Canada and UK side by side, with a log of level changes
 - Flights from Munich (`/flights`): cheapest cached fare to every destination for the next 12 months, crawled daily; pick a kind of trip (good deals, weekend, one week, far away), then narrow by month and maximum price, as a list or on a world map; countries with a German travel warning are marked
+- Games (`/games/tetris`, `/games/snake`): small browser games, linked from the bottom of the dashboard
 
 Built with:
 
@@ -56,6 +57,8 @@ app/
 		weather/route.ts
 	dashboard/page.tsx
 	flights/page.tsx
+	games/snake/page.tsx
+	games/tetris/page.tsx
 	travel/page.tsx
 	globals.css
 	layout.tsx
@@ -64,11 +67,12 @@ app/
 
 components/
 	flights/                      FlightExplorer, FlightMap
+	games/                        Tetris, Snake and the parts they share (page frame, cover, best score)
 	map/                          world geometry, zoom and pan shared by both maps
 	theme/                        ThemeProvider
 	travel/                       TravelExplorer, TravelMap, TravelChanges, Swatch
-	ui/                           Card, Flag, Icons, LastUpdated, RefreshButton, ThemeToggle, useChartSize
-	widgets/                      DailyBriefing, Etf, Flights, Gym, Macro, Pool, Travel
+	ui/                           Card, Flag, Icons, LastUpdated, RefreshButton, ThemeToggle; fetchJson, useChartSize, formats
+	widgets/                      DailyBriefing, Etf, Flights, Game, Gym, Macro, Pool, Travel
 
 data/
 	travel-history-seed.json      starting point of the advisory change log
@@ -99,7 +103,7 @@ types/
 - `components/`: UI-only components, no external API calls.
 - `app/dashboard`: page composition layer.
 
-See [CLAUDE.md](CLAUDE.md) for the authoritative architecture, caching, and theming conventions.
+The internal API routes are described in [docs/api-endpoints.md](docs/api-endpoints.md).
 
 ## Data Sources
 
@@ -109,7 +113,7 @@ See [CLAUDE.md](CLAUDE.md) for the authoritative architecture, caching, and them
 - News: BBC World News RSS feed
 - Pool: SWM visitor-count API (M-Bäder)
 - Gym: Fitness First usage API (club week endpoint)
-- Flights: Travelpayouts (Aviasales) Data API, `prices_for_dates`: with `unique=true` for one cheapest fare per destination and month, then per route for the cheapest round trip per length of stay. Fare cards link the same dates on Trip.com and Google Flights; neither offers a public price API, so they are not crawled
+- Flights: Travelpayouts (Aviasales) Data API, `prices_for_dates`: with `unique=true` for one cheapest fare per destination and month, then per route for the cheapest round trip per length of stay and the cheapest weekend trip. Fare cards link the same dates on Trip.com and Google Flights; neither offers a public price API, so they are not crawled
 - Travel: Auswärtiges Amt Open Data, US State Department advisory RSS, Global Affairs Canada open data, UK FCDO travel advice (GOV.UK Content API)
 
 ## Notes
@@ -118,12 +122,9 @@ See [CLAUDE.md](CLAUDE.md) for the authoritative architecture, caching, and them
 - Default query refresh interval is 60 seconds.
 - ETF and macro widgets include compact Recharts charts.
 
-## Deploy to Vercel
+## Deployment
 
-1. Push repository to GitHub.
-2. Import project into Vercel.
-3. Build command: `npm run build`
-4. Output: default Next.js output
+Every push to `main` is deployed to production by Vercel (default Next.js settings).
 
 ### Flight crawler setup
 
@@ -139,13 +140,13 @@ Environment variables:
 | --- | --- |
 | `TRAVELPAYOUTS_TOKEN` | API token from travelpayouts.com (Profile, API token) |
 | `CRON_SECRET` | Random string; Vercel Cron sends it as Bearer token |
-| `BLOB_READ_WRITE_TOKEN` | Set automatically when a Blob store is connected to the project |
+| `BLOB_STORE_ID` | Set by Vercel when a Blob store is connected to the project; used with the OIDC token Vercel provides. `BLOB_READ_WRITE_TOKEN` works instead |
 | `FLIGHTS_MARKET` | Optional Aviasales market, default `de` |
 
 Trigger a run manually: `curl -H "Authorization: Bearer $CRON_SECRET" https://<domain>/api/flights/crawl`
 
 ### Travel advisory tracking
 
-`/api/travel/track` runs daily at 05:30 UTC via Vercel Cron. It compares the advisories with the last levels on record and appends every level change to `travel/history.json` in the same Blob store (uses `CRON_SECRET` and the Blob token, nothing else). Until the first run, the change log is served from `data/travel-history-seed.json`.
+`/api/travel/track` runs daily at 05:30 UTC via Vercel Cron. It compares the advisories with the last levels on record and appends every level change to `travel/history.json` in the same Blob store (needs `CRON_SECRET` and the Blob store, nothing else). Until the first run, the change log is served from `data/travel-history-seed.json`.
 
 Trigger a run manually: `curl -H "Authorization: Bearer $CRON_SECRET" https://<domain>/api/travel/track`

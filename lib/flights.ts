@@ -1,6 +1,7 @@
 import countries from "i18n-iso-countries";
 import enLocale from "i18n-iso-countries/langs/en.json";
 import { cheapestFares, isWeekendTrip, stayFor, stayNights } from "@/lib/flight-utils";
+import { mapSettled } from "@/lib/utils";
 import type {
   FlightDestination,
   FlightFare,
@@ -28,8 +29,8 @@ countries.registerLocale(enLocale);
  * previous snapshot and goes first on the next day.
  */
 
-export const FLIGHT_ORIGIN = "MUC";
-export const FLIGHT_MONTHS_AHEAD = 12;
+const FLIGHT_ORIGIN = "MUC";
+const FLIGHT_MONTHS_AHEAD = 12;
 const HISTORY_MAX_DAYS = 400;
 
 const PRICES_URL = "https://api.travelpayouts.com/aviasales/v3/prices_for_dates";
@@ -83,9 +84,9 @@ interface CityInfo {
 }
 
 /** First day of the current month and the following months, as YYYY-MM. */
-export function upcomingMonths(now = new Date(), count = FLIGHT_MONTHS_AHEAD): string[] {
+function upcomingMonths(now: Date): string[] {
   const months: string[] = [];
-  for (let offset = 0; offset < count; offset++) {
+  for (let offset = 0; offset < FLIGHT_MONTHS_AHEAD; offset++) {
     const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
     months.push(date.toISOString().slice(0, 7));
   }
@@ -256,26 +257,6 @@ function normalizeFare(raw: RawFare, oneWay: boolean): FlightFare {
   };
 }
 
-/** Runs async jobs with a fixed number of workers so we stay polite to the API. */
-async function runPool<T>(jobs: Array<() => Promise<T>>, concurrency: number) {
-  const results: Array<PromiseSettledResult<T>> = new Array(jobs.length);
-  let next = 0;
-  async function worker() {
-    while (next < jobs.length) {
-      const index = next++;
-      try {
-        results[index] = { status: "fulfilled", value: await jobs[index]() };
-      } catch (reason) {
-        results[index] = { status: "rejected", reason };
-      }
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, worker));
-  return results;
-}
-
-export { cheapestFares };
-
 interface StayTask {
   code: string;
   month: string;
@@ -416,10 +397,7 @@ export async function crawlFlights(
 
   const [cities, results] = await Promise.all([
     fetchCities(),
-    runPool(
-      tasks.map(({ month, oneWay }) => () => fetchMonth(token, month, oneWay)),
-      CONCURRENCY,
-    ),
+    mapSettled(tasks, CONCURRENCY, ({ month, oneWay }) => fetchMonth(token, month, oneWay)),
   ]);
 
   const destinations: Record<string, FlightDestination> = {};

@@ -12,7 +12,7 @@ import { fetchRussiaInflation, fetchRussiaPolicyRate } from "@/lib/macro/cbr";
 import { buildIndicator, mergeRegionHistory } from "@/lib/macro/series";
 
 /** The BIS requests, shared by all regions. */
-export interface BisSources {
+interface BisSources {
   inflation: Promise<BisSeries>;
   policyRates: Promise<BisSeries>;
 }

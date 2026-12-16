@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { Line, LineChart, Tooltip, YAxis } from "recharts";
 import type { FlightMapPlace } from "@/components/flights/FlightMap";
+import { formatPrice, monthName } from "@/components/flights/format";
 import { useTravelAdvisories } from "@/components/travel/useTravelAdvisories";
+import { fetchJson } from "@/components/ui/fetchJson";
 import { useChartSize } from "@/components/ui/useChartSize";
 import {
   FLIGHT_STAYS,
@@ -22,7 +24,6 @@ import {
   type FlightTrip,
 } from "@/lib/flight-utils";
 import type {
-  ApiError,
   FlightData,
   FlightDestination,
   FlightFare,
@@ -106,38 +107,11 @@ function presetFilters(id: PresetId): Filters {
   return { ...DEFAULT_FILTERS, ...PRESETS.find((preset) => preset.id === id)!.filters, preset: id };
 }
 
-async function fetchFlights(): Promise<FlightData> {
-  const response = await fetch("/api/flights");
-  const json = (await response.json()) as FlightData | ApiError;
-  if (!response.ok || "error" in json) {
-    throw new Error("error" in json ? json.error : `HTTP ${response.status}`);
-  }
-  return json;
-}
-
-const euro = new Intl.NumberFormat("de-DE", {
-  style: "currency",
-  currency: "EUR",
-  maximumFractionDigits: 0,
-});
-
-function monthName(month: string, format: "short" | "long" | "narrow" = "short") {
-  const [year, mon] = month.split("-").map(Number);
-  return new Date(Date.UTC(year, mon - 1, 1)).toLocaleString("en-GB", {
-    month: format,
-    timeZone: "UTC",
-  });
-}
-
 function monthLabel(month: string, format: "short" | "long" = "short") {
   const year = month.slice(0, 4);
   return format === "long"
     ? `${monthName(month, "long")} ${year}`
     : `${monthName(month)} ’${year.slice(2)}`;
-}
-
-function formatPrice(price: number) {
-  return euro.format(price);
 }
 
 /** "2026-11-18T10:25:00+01:00" → "18 Nov", without converting time zones. */
@@ -319,7 +293,7 @@ function MonthStrip({
         return (
           <div
             key={month}
-            title={`${monthLabel(month, "long")}: ${price === null ? "no fare" : euro.format(price)}`}
+            title={`${monthLabel(month, "long")}: ${price === null ? "no fare" : formatPrice(price)}`}
             className={`min-w-0 ${dimmed ? "opacity-35" : ""} ${
               // A hairline where the year turns.
               month.endsWith("-01") && index > 0 ? "border-l border-[color:var(--muted)] pl-[3px]" : ""
@@ -376,7 +350,7 @@ function FareCard({
       >
         <div className="flex items-baseline justify-between gap-2">
           <p className="theme-muted text-xs font-semibold uppercase tracking-wide">{monthLabel(month)}</p>
-          <p className="text-base font-semibold">{euro.format(fare.price)}</p>
+          <p className="text-base font-semibold">{formatPrice(fare.price)}</p>
         </div>
         <p className="mt-1 text-sm">
           {datesLabel(fare)}
@@ -434,7 +408,7 @@ function PriceHistory({ values }: { values: number[] }) {
               fontSize: 12,
             }}
             labelFormatter={() => ""}
-            formatter={(value) => [euro.format(Number(value)), "Cheapest"]}
+            formatter={(value) => [formatPrice(Number(value)), "Cheapest"]}
           />
           <Line
             type="monotone"
@@ -497,13 +471,13 @@ function DestinationRow({
         </div>
 
         <div className="flex flex-none flex-col items-end tabular-nums lg:w-60 lg:flex-row-reverse lg:items-center lg:gap-2.5">
-          <p className="font-semibold lg:min-w-16 lg:text-right">{euro.format(best.fare.price)}</p>
+          <p className="font-semibold lg:min-w-16 lg:text-right">{formatPrice(best.fare.price)}</p>
           {isDeal ? (
             <>
               <span className="rounded-full bg-[color:var(--accent-soft)] px-2 py-px text-[11px] font-semibold text-[color:var(--accent)]">
                 −{Math.round(discount * 100)}%
               </span>
-              <span className="theme-subtle text-xs">usually {euro.format(usual)}</span>
+              <span className="theme-subtle text-xs">usually {formatPrice(usual)}</span>
             </>
           ) : null}
         </div>
@@ -539,7 +513,7 @@ function DestinationRow({
                 Cheapest fare, daily
                 <span className="theme-subtle font-medium normal-case tracking-normal">
                   {" "}
-                  · any dates{usual ? `, usually ${euro.format(usual)}` : ""}
+                  · any dates{usual ? `, usually ${formatPrice(usual)}` : ""}
                 </span>
               </p>
               <PriceHistory values={row.history} />
@@ -635,7 +609,7 @@ function PlacePopup({
       <div className="mt-2 flex items-center justify-between gap-2 text-xs">
         <span className="theme-subtle">
           {usual && discount >= DEAL_DISCOUNT
-            ? `usually ${euro.format(usual)}, ${Math.round(discount * 100)}% less`
+            ? `usually ${formatPrice(usual)}, ${Math.round(discount * 100)}% less`
             : ""}
         </span>
         <button
@@ -653,7 +627,7 @@ function PlacePopup({
 export function FlightExplorer() {
   const { data, isLoading, error } = useQuery({
     queryKey: ["flights"],
-    queryFn: fetchFlights,
+    queryFn: () => fetchJson<FlightData>("/api/flights"),
     refetchInterval: false,
     staleTime: 15 * 60_000,
   });
@@ -730,7 +704,6 @@ export function FlightExplorer() {
       ),
     [rows, warnings],
   );
-  const selectPlace = useCallback((code: string | null) => setSelectedCode(code), []);
 
   if (isLoading) {
     return (
@@ -769,7 +742,8 @@ export function FlightExplorer() {
   const { preset, trip, month, stay, region, slow } = filters;
   const selectedRow = rows.find((row) => row.destination.code === selectedCode);
   const stayRoutes = snapshot.stayRoutes;
-  const trackedSince = data.history?.days[0] ? `${dayLabel(data.history.days[0])} ${data.history.days[0].slice(0, 4)}` : "the first crawl";
+  const firstDay = data.history?.days[0];
+  const trackedSince = firstDay ? `${dayLabel(firstDay)} ${firstDay.slice(0, 4)}` : "the first crawl";
   const moreCount = [trip !== "roundTrip", region !== "All", stay !== null, slow, hideWarnings].filter(Boolean).length;
   const fieldClass =
     "theme-panel theme-text min-w-0 rounded-full px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)] disabled:opacity-50";
@@ -881,7 +855,7 @@ export function FlightExplorer() {
           <option value="">Any price</option>
           {MAX_PRICES.map((price) => (
             <option key={price} value={price}>
-              Up to {euro.format(price)} ({matching.filter((row) => row.best.fare.price <= price).length})
+              Up to {formatPrice(price)} ({matching.filter((row) => row.best.fare.price <= price).length})
             </option>
           ))}
         </select>
@@ -1020,9 +994,8 @@ export function FlightExplorer() {
         <section className="theme-surface rounded-2xl p-3 sm:p-4">
           <FlightMap
             places={places}
-            formatPrice={formatPrice}
             selected={selectedCode}
-            onSelect={selectPlace}
+            onSelect={setSelectedCode}
             popup={
               selectedRow ? (
                 <PlacePopup

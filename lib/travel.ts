@@ -1,5 +1,6 @@
 import countries from "i18n-iso-countries";
 import enLocale from "i18n-iso-countries/langs/en.json";
+import { extractTag, mapSettled } from "@/lib/utils";
 import type {
   TravelAdvisory,
   TravelAdvisoryData,
@@ -74,7 +75,7 @@ interface DeEntry {
   lastModified?: number;
 }
 
-export function parseGermany(json: unknown): SourceResult {
+function parseGermany(json: unknown): SourceResult {
   const response = (json as { response?: Record<string, unknown> })?.response;
   if (!response || typeof response !== "object") {
     throw new Error("Unexpected response shape");
@@ -170,7 +171,7 @@ function normaliseName(name: string): string {
     .trim();
 }
 
-export function resolveCountryName(rawName: string): string[] {
+function resolveCountryName(rawName: string): string[] {
   const name = normaliseName(rawName)
     .replace(/\s+Travel Advisory$/i, "")
     .replace(/^the /i, "");
@@ -196,13 +197,6 @@ export function resolveCountryName(rawName: string): string[] {
 // United States
 // ---------------------------------------------------------------------------
 
-function extractTag(xml: string, tag: string): string {
-  const match = xml.match(
-    new RegExp(`<${tag}[^>]*>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?<\\/${tag}>`),
-  );
-  return match?.[1]?.trim() ?? "";
-}
-
 function decodeEntities(text: string): string {
   return text
     .replace(/&amp;/g, "&")
@@ -212,7 +206,7 @@ function decodeEntities(text: string): string {
     .replace(/&gt;/g, ">");
 }
 
-export function parseUnitedStates(xml: string): SourceResult {
+function parseUnitedStates(xml: string): SourceResult {
   const advisories: AdvisoryMap = new Map();
   const unmatched: string[] = [];
 
@@ -285,7 +279,7 @@ interface CaEntry {
   eng?: { "advisory-text"?: string; "url-slug"?: string };
 }
 
-export function parseCanada(json: unknown): SourceResult {
+function parseCanada(json: unknown): SourceResult {
   const data = (json as { data?: Record<string, CaEntry> })?.data;
   if (!data || typeof data !== "object") {
     throw new Error("Unexpected response shape");
@@ -357,7 +351,7 @@ interface UkCountryPage {
   details?: { alert_status?: string[]; country?: { name?: string } };
 }
 
-export function parseUnitedKingdomPage(json: unknown): TravelAdvisory {
+function parseUnitedKingdomPage(json: unknown): TravelAdvisory {
   const page = json as UkCountryPage;
   const alerts = (page.details?.alert_status ?? [])
     .map((status) => UK_ALERTS[status])
@@ -378,29 +372,6 @@ export function parseUnitedKingdomPage(json: unknown): TravelAdvisory {
   };
 }
 
-async function mapWithConcurrency<T, R>(
-  items: T[],
-  limit: number,
-  task: (item: T) => Promise<R>,
-): Promise<PromiseSettledResult<R>[]> {
-  const results: PromiseSettledResult<R>[] = new Array(items.length);
-  let next = 0;
-
-  async function worker() {
-    while (next < items.length) {
-      const index = next++;
-      try {
-        results[index] = { status: "fulfilled", value: await task(items[index]) };
-      } catch (reason) {
-        results[index] = { status: "rejected", reason };
-      }
-    }
-  }
-
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return results;
-}
-
 async function loadUnitedKingdom(): Promise<SourceResult> {
   const index = JSON.parse(await fetchText(UK_INDEX_URL)) as {
     links?: { children?: UkIndexChild[] };
@@ -412,7 +383,7 @@ async function loadUnitedKingdom(): Promise<SourceResult> {
     throw new Error("No countries found in index");
   }
 
-  const pages = await mapWithConcurrency(children, UK_CONCURRENCY, async (child) =>
+  const pages = await mapSettled(children, UK_CONCURRENCY, async (child) =>
     parseUnitedKingdomPage(JSON.parse(await fetchText(child.api_url!))),
   );
 

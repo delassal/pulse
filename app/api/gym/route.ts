@@ -26,7 +26,7 @@ function setCachedData(key: string, data: unknown): void {
 export async function GET() {
   try {
     const cacheKey = "gym";
-    
+
     const cached = getCachedData(cacheKey);
     if (cached) {
       return NextResponse.json(cached, {
