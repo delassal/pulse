@@ -13,7 +13,7 @@ Pulse is a mobile-first personal morning-briefing dashboard. It surfaces a quick
 
 Built with:
 
-- Next.js 16.2 (App Router)
+- Next.js 16.5 (App Router)
 - React 19.2
 - TypeScript (strict)
 - Tailwind CSS v4
