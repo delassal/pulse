@@ -240,6 +240,8 @@ export interface FlightDestination {
   country: string;
   countryCode: string;
   region: FlightRegion;
+  /** [longitude, latitude] of the city, for the map. */
+  coordinates?: [number, number];
   /** Keyed by departure month, YYYY-MM. */
   months: Record<string, FlightMonthFares>;
 }

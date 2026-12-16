@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { addMissingCoordinates } from "@/lib/flights";
 import { isFlightStoreConfigured, readHistory, readLatestSnapshot } from "@/lib/flights-store";
 import type { ApiError, FlightData } from "@/types";
 
@@ -24,7 +25,7 @@ export async function GET() {
 
     const [snapshot, history] = await Promise.all([readLatestSnapshot(), readHistory()]);
     const data: FlightData = snapshot
-      ? { snapshot, history }
+      ? { snapshot: await addMissingCoordinates(snapshot), history }
       : { snapshot: null, history: null, notice: "No crawl has run yet. The first one runs at 05:00 UTC." };
 
     if (snapshot) cached = { data, timestamp: Date.now() };

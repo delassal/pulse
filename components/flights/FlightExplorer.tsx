@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { useQuery } from "@tanstack/react-query";
 import { Line, LineChart, Tooltip, YAxis } from "recharts";
+import type { FlightMapPlace } from "@/components/flights/FlightMap";
 import { useChartSize } from "@/components/ui/useChartSize";
 import {
   FLIGHT_STAYS,
@@ -26,6 +28,16 @@ import type {
   FlightStay,
 } from "@/types";
 
+// The world geometry is only needed once someone opens the map.
+const FlightMap = dynamic(
+  () => import("@/components/flights/FlightMap").then((module) => module.FlightMap),
+  {
+    ssr: false,
+    loading: () => <p className="theme-muted p-4 text-sm">Loading map…</p>,
+  },
+);
+
+type View = "list" | "map";
 type SortKey = "price" | "deal" | "name";
 type PresetId = "deals" | "weekend" | "week" | "far" | "all";
 type RegionFilter = FlightRegion | "All" | "Outside Europe";
@@ -118,6 +130,10 @@ function monthLabel(month: string, format: "short" | "long" = "short") {
   return format === "long"
     ? `${monthName(month, "long")} ${year}`
     : `${monthName(month)} ’${year.slice(2)}`;
+}
+
+function formatPrice(price: number) {
+  return euro.format(price);
 }
 
 /** "2026-11-18T10:25:00+01:00" → "18 Nov", without converting time zones. */
@@ -452,7 +468,7 @@ function DestinationRow({
   const isDeal = usual !== null && discount >= DEAL_DISCOUNT;
 
   return (
-    <li className="theme-surface overflow-hidden rounded-2xl">
+    <li id={`flight-${destination.code}`} className="theme-surface scroll-mt-4 overflow-hidden rounded-2xl">
       <button
         type="button"
         onClick={onToggle}
@@ -526,6 +542,52 @@ function DestinationRow({
   );
 }
 
+function PlacePopup({
+  row,
+  onClose,
+  onShowMonths,
+}: {
+  row: Row;
+  onClose: () => void;
+  onShowMonths: () => void;
+}) {
+  const { destination, best, usual, discount } = row;
+
+  return (
+    <div className="rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface-strong)] p-3 shadow-xl">
+      <div className="mb-2 flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate font-semibold">{destination.name}</p>
+          <p className="theme-subtle truncate text-xs">{destination.country}</p>
+        </div>
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={onClose}
+          className="theme-muted -mr-1 -mt-1 flex h-8 w-8 flex-none items-center justify-center rounded-lg text-lg leading-none hover:bg-[color:var(--accent-soft)]"
+        >
+          ×
+        </button>
+      </div>
+      <FareCard destination={destination} month={best.month} fare={best.fare} highlighted={false} />
+      <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+        <span className="theme-subtle">
+          {usual && discount >= DEAL_DISCOUNT
+            ? `usually ${euro.format(usual)}, ${Math.round(discount * 100)}% less`
+            : ""}
+        </span>
+        <button
+          type="button"
+          onClick={onShowMonths}
+          className="flex-none py-1 font-semibold text-[color:var(--accent)] underline-offset-2 hover:underline"
+        >
+          All months →
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function FlightExplorer() {
   const { data, isLoading, error } = useQuery({
     queryKey: ["flights"],
@@ -539,6 +601,8 @@ export function FlightExplorer() {
   const [maxPrice, setMaxPrice] = useState<number | null>(null);
   const [sort, setSort] = useState<SortKey>("deal");
   const [showMore, setShowMore] = useState(false);
+  const [view, setView] = useState<View>("list");
+  const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [openCode, setOpenCode] = useState<string | null>(null);
   const [visible, setVisible] = useState(PAGE_SIZE);
 
@@ -572,6 +636,24 @@ export function FlightExplorer() {
       return a.best.fare.price - b.best.fare.price;
     });
   }, [matching, maxPrice, sort]);
+
+  const places = useMemo<FlightMapPlace[]>(
+    () =>
+      rows.flatMap(({ destination, best }) =>
+        destination.coordinates
+          ? [
+              {
+                code: destination.code,
+                name: destination.name,
+                price: best.fare.price,
+                coordinates: destination.coordinates,
+              },
+            ]
+          : [],
+      ),
+    [rows],
+  );
+  const selectPlace = useCallback((code: string | null) => setSelectedCode(code), []);
 
   if (isLoading) {
     return (
@@ -608,6 +690,7 @@ export function FlightExplorer() {
     minute: "2-digit",
   });
   const { preset, trip, month, stay, region, slow } = filters;
+  const selectedRow = rows.find((row) => row.destination.code === selectedCode);
   const stayRoutes = snapshot.stayRoutes;
   const trackedSince = data.history?.days[0] ? `${dayLabel(data.history.days[0])} ${data.history.days[0].slice(0, 4)}` : "the first crawl";
   const moreCount = [trip !== "roundTrip", region !== "All", stay !== null, slow].filter(Boolean).length;
@@ -639,6 +722,18 @@ export function FlightExplorer() {
   function changeRegion(value: RegionFilter) {
     const setsRegion = preset === "week" || preset === "far";
     update({ region: value, ...(setsRegion ? { preset: "all" } : {}) });
+  }
+
+  /** From the map to the same destination in the list, opened. */
+  function showInList(code: string) {
+    const index = rows.findIndex((row) => row.destination.code === code);
+    setVisible((count) => Math.max(count, index + 1));
+    setOpenCode(code);
+    setSelectedCode(null);
+    setView("list");
+    requestAnimationFrame(() =>
+      document.getElementById(`flight-${code}`)?.scrollIntoView({ block: "start" }),
+    );
   }
 
   function searchEverything() {
@@ -783,11 +878,33 @@ export function FlightExplorer() {
         </div>
       ) : null}
 
-      <p className="theme-subtle text-xs">
-        {rows.length} {rows.length === 1 ? "destination" : "destinations"} ·{" "}
-        {month ? monthLabel(month, "long") : `${monthLabel(months[0])} to ${monthLabel(months[months.length - 1])}`} ·
-        updated {crawled}
-      </p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="theme-subtle text-xs">
+          {rows.length} {rows.length === 1 ? "destination" : "destinations"} ·{" "}
+          {month ? monthLabel(month, "long") : `${monthLabel(months[0])} to ${monthLabel(months[months.length - 1])}`} ·
+          updated {crawled}
+        </p>
+        <div className="theme-toggle inline-flex flex-none items-center rounded-full p-1" role="group" aria-label="View">
+          {(
+            [
+              ["list", "List"],
+              ["map", "Map"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={view === value}
+              onClick={() => setView(value)}
+              className={`theme-toggle-option rounded-full px-3.5 py-1 text-xs font-semibold tracking-wide ${
+                view === value ? "theme-toggle-option-active" : ""
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {rows.length === 0 ? (
         <div className="theme-surface rounded-2xl p-5">
@@ -800,6 +917,24 @@ export function FlightExplorer() {
             {query.trim() ? `Search every destination for “${query.trim()}”` : "Show every destination"}
           </button>
         </div>
+      ) : view === "map" ? (
+        <section className="theme-surface rounded-2xl p-3 sm:p-4">
+          <FlightMap
+            places={places}
+            formatPrice={formatPrice}
+            selected={selectedCode}
+            onSelect={selectPlace}
+            popup={
+              selectedRow ? (
+                <PlacePopup
+                  row={selectedRow}
+                  onClose={() => setSelectedCode(null)}
+                  onShowMonths={() => showInList(selectedRow.destination.code)}
+                />
+              ) : null
+            }
+          />
+        </section>
       ) : (
         <ul className="space-y-2.5">
           {rows.slice(0, visible).map((row) => (
@@ -817,7 +952,7 @@ export function FlightExplorer() {
         </ul>
       )}
 
-      {rows.length > visible ? (
+      {view === "list" && rows.length > visible ? (
         <div className="flex justify-center">
           <button
             type="button"
@@ -837,9 +972,10 @@ export function FlightExplorer() {
         are hidden.
         {stay && stayRoutes && stayRoutes.refreshed < stayRoutes.total
           ? ` Trip lengths were refreshed for ${stayRoutes.refreshed} of ${stayRoutes.total} route-months in the latest crawl, the rest follow over the next days.`
-          : ""}{" "}
-        The bars are the departure months, coloured from that destination&apos;s cheapest month (teal) to its
-        most expensive (orange); grey means no fitting fare, the outlined bar is the month of the price shown.
+          : ""}
+        {view === "list"
+          ? " The bars are the departure months, coloured from that destination’s cheapest month (teal) to its most expensive (orange); grey means no fitting fare, the outlined bar is the month of the price shown."
+          : ""}
       </p>
     </div>
   );

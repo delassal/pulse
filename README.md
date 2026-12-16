@@ -8,7 +8,7 @@ Pulse is a mobile-first personal morning-briefing dashboard MVP. It surfaces a q
 - M-Bäder pool occupancy (Munich)
 - Fitness First gym occupancy (club 2405764950, München Moosach)
 - Travel advisories world map (`/travel`): Germany, US, Canada and UK side by side, with a log of level changes
-- Flights from Munich (`/flights`): cheapest cached fare to every destination for the next 12 months, crawled daily; pick a kind of trip (good deals, weekend, one week, far away), then narrow by month and maximum price
+- Flights from Munich (`/flights`): cheapest cached fare to every destination for the next 12 months, crawled daily; pick a kind of trip (good deals, weekend, one week, far away), then narrow by month and maximum price, as a list or on a world map
 
 Built with:
 
@@ -63,7 +63,8 @@ app/
 	providers.tsx
 
 components/
-	flights/                      FlightExplorer
+	flights/                      FlightExplorer, FlightMap
+	map/                          world geometry, zoom and pan shared by both maps
 	theme/                        ThemeProvider
 	travel/                       TravelExplorer, TravelMap, TravelChanges, Swatch
 	ui/                           Card, Flag, Icons, LastUpdated, RefreshButton, ThemeToggle, useChartSize

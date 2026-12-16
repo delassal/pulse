@@ -71,6 +71,7 @@ interface RawCity {
   name: string | null;
   country_code: string;
   time_zone: string | null;
+  coordinates?: { lat: number; lon: number } | null;
   name_translations?: { en?: string };
 }
 
@@ -78,6 +79,7 @@ interface CityInfo {
   name: string;
   countryCode: string;
   timeZone: string | null;
+  coordinates?: [number, number];
 }
 
 /** First day of the current month and the following months, as YYYY-MM. */
@@ -169,12 +171,35 @@ async function fetchCities(): Promise<Map<string, CityInfo>> {
         name: city.name_translations?.en || city.name || city.code,
         countryCode: city.country_code,
         timeZone: city.time_zone,
+        // About a kilometre of precision is plenty for a world map.
+        coordinates: city.coordinates
+          ? [Number(city.coordinates.lon.toFixed(2)), Number(city.coordinates.lat.toFixed(2))]
+          : undefined,
       });
     }
   } catch {
     // Names are cosmetic; the crawl still works with bare IATA codes.
   }
   return cities;
+}
+
+/**
+ * Fills in city coordinates a snapshot lacks: it was crawled before they were stored, or on a
+ * day the city list could not be loaded. Cosmetic, so it never throws.
+ */
+export async function addMissingCoordinates(snapshot: FlightSnapshot): Promise<FlightSnapshot> {
+  if (Object.values(snapshot.destinations).some((destination) => destination.coordinates)) {
+    return snapshot;
+  }
+
+  const cities = await fetchCities();
+  const destinations = Object.fromEntries(
+    Object.entries(snapshot.destinations).map(([code, destination]) => [
+      code,
+      { ...destination, coordinates: cities.get(code)?.coordinates },
+    ]),
+  );
+  return { ...snapshot, destinations };
 }
 
 const MIDDLE_EAST = new Set([
@@ -423,6 +448,7 @@ export async function crawlFlights(
           country: (countryCode && countries.getName(countryCode, "en")) || countryCode,
           countryCode,
           region: regionFor(countryCode, city?.timeZone ?? null),
+          coordinates: city?.coordinates,
           months: {},
         };
         destinations[code] = destination;
