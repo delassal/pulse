@@ -1,3 +1,4 @@
+import { prepareCanvas } from "@/components/games/canvas";
 import { HIDDEN_ROWS, ROTATIONS, type Game, type PieceType } from "@/components/games/tetris/engine";
 
 export const PIECE_COLORS: Record<PieceType, string> = {
@@ -10,24 +11,6 @@ export const PIECE_COLORS: Record<PieceType, string> = {
   Z: "#e5635f",
 };
 const CLEARING_COLOR = "#fff6dc";
-
-/** Matches the canvas resolution to its size and pixel density; drawing is in CSS pixels. */
-function prepare(canvas: HTMLCanvasElement) {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  const ratio = window.devicePixelRatio || 1;
-  const width = canvas.clientWidth;
-  const height = canvas.clientHeight;
-  const w = Math.round(width * ratio);
-  const h = Math.round(height * ratio);
-  if (canvas.width !== w || canvas.height !== h) {
-    canvas.width = w;
-    canvas.height = h;
-  }
-  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  ctx.clearRect(0, 0, width, height);
-  return { ctx, width, height };
-}
 
 function drawBlock(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: string) {
   const gap = Math.max(size * 0.04, 0.5);
@@ -43,7 +26,7 @@ function drawBlock(ctx: CanvasRenderingContext2D, x: number, y: number, size: nu
 
 /** Draws board, landing position and falling piece, aligned to the bottom of the canvas. */
 export function drawBoard(canvas: HTMLCanvasElement, game: Game) {
-  const target = prepare(canvas);
+  const target = prepareCanvas(canvas);
   if (!target) return;
   const { ctx, width, height } = target;
   const size = width / game.cols;
@@ -77,7 +60,7 @@ export function drawBoard(canvas: HTMLCanvasElement, game: Game) {
 
 /** Draws pieces centred in equal slots, side by side or stacked depending on the canvas shape. */
 export function drawPieces(canvas: HTMLCanvasElement, types: Array<PieceType | null>, dimmed = false) {
-  const target = prepare(canvas);
+  const target = prepareCanvas(canvas);
   if (!target) return;
   const { ctx, width, height } = target;
   const horizontal = width > height * 1.5;

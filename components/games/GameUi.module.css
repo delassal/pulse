@@ -1,0 +1,122 @@
+/* The grid areas "field", "stats" and "keys" and the size variables come from each game. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  font-variant-numeric: tabular-nums;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.stats {
+  grid-area: stats;
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.stats dd {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.keys {
+  grid-area: keys;
+  align-self: end;
+  display: grid;
+  gap: 6px;
+  font-size: 0.8125rem;
+}
+
+.keys div {
+  display: grid;
+  grid-template-columns: var(--key-width, 56px) 1fr;
+}
+
+.keys dt { font-weight: 600; }
+
+.field {
+  grid-area: field;
+  position: relative;
+  height: var(--board-h);
+  aspect-ratio: var(--board-ratio);
+  background: var(--game-well);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.field canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The board is dark in both themes, so its text colours are fixed. */
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 16px;
+  text-align: center;
+  color: #e5eef8;
+  background: rgb(8 15 27 / 0.82);
+}
+
+.overlayTitle {
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.overlay button {
+  margin-top: 8px;
+  padding: 12px 28px;
+  border-radius: 999px;
+  font-weight: 600;
+  background: #57d7cb;
+  color: #08111c;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.overlay button:hover { background: #7fe3da; }
+
+.overlay button:focus-visible {
+  outline: 3px solid #e5eef8;
+  outline-offset: 3px;
+}
+
+/* Phones and narrow windows: figures on top, no key help */
+@media (max-width: 720px), (pointer: coarse) {
+  .page { gap: 10px; }
+
+  .stats {
+    grid-template-columns: repeat(var(--stats-cols, 2), 1fr);
+    gap: 2px 12px;
+  }
+
+  .stats dd { font-size: 0.9375rem; }
+  .stats .label { line-height: 1.2; }
+  .keys { display: none; }
+  .field { justify-self: center; }
+  .overlayTitle { font-size: 1.75rem; }
+}

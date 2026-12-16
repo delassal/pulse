@@ -1,0 +1,98 @@
+.hill { fill: rgb(94 225 160 / 0.1); }
+
+.leaf {
+  transform: rotate(calc((var(--angle) + var(--look-x) * var(--sway)) * 1deg));
+  transition: transform 500ms ease-out;
+}
+
+.back { fill: #2c7a5c; opacity: 0.6; }
+.front { fill: #123f35; filter: blur(2px); opacity: 0.92; }
+
+.letters {
+  fill: none;
+  stroke: #e9eddc;
+  stroke-width: 15;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.body {
+  fill: none;
+  stroke: #3fbf8a;
+  stroke-width: 17;
+  stroke-linecap: round;
+}
+
+/* Bands that move along the body; pausing instead of removing them avoids a jump back. */
+.scales {
+  fill: none;
+  stroke: rgb(8 60 50 / 0.45);
+  stroke-width: 11;
+  stroke-dasharray: 5 10;
+  animation: slither 900ms linear infinite paused;
+}
+
+.pupil {
+  transform: translate(calc(var(--look-x) * 2px), calc(var(--look-y) * 2px));
+  transition: transform 120ms ease-out;
+}
+
+.tongue {
+  fill: none;
+  stroke: #fb7185;
+  stroke-width: 2;
+  stroke-linecap: round;
+  transform-box: fill-box;
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+.apple {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+[data-active] .scales,
+a:hover .scales,
+a:focus-visible .scales {
+  animation-play-state: running;
+}
+
+[data-active] .tongue,
+a:hover .tongue,
+a:focus-visible .tongue {
+  animation: flick 1500ms ease-in-out infinite;
+}
+
+[data-active] .apple,
+a:hover .apple,
+a:focus-visible .apple {
+  animation: hop 700ms ease-out;
+}
+
+@keyframes slither {
+  to { stroke-dashoffset: -15; }
+}
+
+@keyframes flick {
+  0%, 12% { transform: scaleX(0); }
+  20%, 26% { transform: scaleX(1); }
+  31% { transform: scaleX(0.5); }
+  36%, 42% { transform: scaleX(1); }
+  52%, 100% { transform: scaleX(0); }
+}
+
+@keyframes hop {
+  0% { transform: none; }
+  15% { transform: scale(1.12, 0.86); }
+  45% { transform: translateY(-16px) rotate(12deg) scale(0.96, 1.05); }
+  75% { transform: scale(1.1, 0.88); }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leaf { transform: rotate(calc(var(--angle) * 1deg)); transition: none; }
+  .scales,
+  .tongue,
+  .apple { animation: none !important; }
+}

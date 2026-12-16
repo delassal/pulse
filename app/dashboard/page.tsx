@@ -5,9 +5,18 @@ import { MacroWidget } from "@/components/widgets/MacroWidget";
 import { PoolWidget } from "@/components/widgets/PoolWidget";
 import { TravelWidget } from "@/components/widgets/TravelWidget";
 import { FlightsWidget } from "@/components/widgets/FlightsWidget";
-import { TetrisWidget } from "@/components/widgets/TetrisWidget";
+import { GameWidget } from "@/components/widgets/GameWidget";
+import { SnakeCover } from "@/components/games/snake/SnakeCover";
+import { TetrisCover } from "@/components/games/tetris/TetrisCover";
 import { DailyBriefingWidget } from "@/components/widgets/DailyBriefingWidget";
-import { FinancialsIcon, GamesIcon, MacroIcon, PersonalIcon } from "@/components/ui/Icons";
+import {
+  FinancialsIcon,
+  GamesIcon,
+  MacroIcon,
+  PersonalIcon,
+  SnakeIcon,
+  TetrisIcon,
+} from "@/components/ui/Icons";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { RefreshButton } from "@/components/ui/RefreshButton";
 import { LastUpdated } from "@/components/ui/LastUpdated";
@@ -104,8 +113,13 @@ export default function DashboardPage() {
             description="A quick round in between."
             icon={<GamesIcon className="h-5 w-5" />}
           />
-          <div className="grid grid-cols-1 gap-4">
-            <TetrisWidget />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <GameWidget game="tetris" title="Tetris" icon={<TetrisIcon className="h-5 w-5" />}>
+              <TetrisCover />
+            </GameWidget>
+            <GameWidget game="snake" title="Snake" icon={<SnakeIcon className="h-5 w-5" />}>
+              <SnakeCover />
+            </GameWidget>
           </div>
         </section>
       </div>

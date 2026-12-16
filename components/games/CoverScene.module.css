@@ -1,0 +1,49 @@
+.stage { perspective: 1100px; }
+
+.frame {
+  --look-x: 0;
+  --look-y: 0;
+  position: relative;
+  aspect-ratio: 2 / 1;
+  overflow: hidden;
+  border-radius: 12px;
+  transform: rotateX(calc(var(--look-y) * -3deg)) rotateY(calc(var(--look-x) * 3deg));
+  transition: transform 300ms ease-out;
+}
+
+.frame svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Layers move against the pointer, nearer ones further. */
+.layer {
+  transform: translate(
+    calc(var(--look-x) * var(--depth) * -1),
+    calc(var(--look-y) * var(--depth) * -0.5)
+  );
+  transition: transform 300ms ease-out;
+}
+
+.light {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(
+    circle 220px at calc(50% + var(--look-x) * 50%) calc(50% + var(--look-y) * 50%),
+    rgb(255 255 255 / 0.13),
+    transparent
+  );
+  transition: opacity 300ms ease-out;
+}
+
+a:hover .light { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .frame,
+  .layer {
+    transform: none;
+    transition: none;
+  }
+}

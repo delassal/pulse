@@ -237,3 +237,13 @@ export function TetrisIcon(props: SVGProps<SVGSVGElement>) {
     </svg>
   );
 }
+
+export function SnakeIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M4 19h11a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7" />
+      <path d="M16 3.2c2.2 0 3.6.7 3.6 1.8S18.2 6.8 16 6.8" />
+      <path d="M19.6 5H22" />
+    </svg>
+  );
+}

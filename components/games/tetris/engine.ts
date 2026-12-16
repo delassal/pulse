@@ -1,5 +1,6 @@
+import type { GameState } from "@/components/games/types";
+
 export type PieceType = "I" | "J" | "L" | "O" | "S" | "T" | "Z";
-export type GameState = "ready" | "playing" | "paused" | "over";
 export type Cell = [x: number, y: number];
 
 export interface Piece {

@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { readBestScore, saveBestScore } from "@/components/games/tetris/best-score";
+import { readBestScore, saveBestScore } from "@/components/games/best-score";
 import { drawBoard, drawPieces } from "@/components/games/tetris/draw";
-import { Game, type GameState } from "@/components/games/tetris/engine";
+import { Game } from "@/components/games/tetris/engine";
 import styles from "@/components/games/tetris/TetrisGame.module.css";
-import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { GameBoard, GameKeys, GamePage, GameStats } from "@/components/games/GameUi";
+import type { GameState } from "@/components/games/types";
 
 type Action = "left" | "right" | "soft" | "rotate" | "rotateBack" | "drop" | "hold";
 
@@ -43,7 +43,7 @@ const KEYS: Record<string, Action> = {
   Shift: "hold",
 };
 
-const KEY_HELP = [
+const KEY_HELP: Array<[string, string]> = [
   ["← →", "move"],
   ["↑ / X", "rotate"],
   ["Y / Z", "rotate back"],
@@ -62,26 +62,8 @@ const TOUCH_BUTTONS: Array<{ action: Action; label: string; path: string }> = [
   { action: "rotate", label: "Rotate", path: "M19 12a7 7 0 1 1-2-5l2 2M19 4v5h-5" },
 ];
 
-const format = (value: number) => value.toLocaleString("de-DE");
 const keyName = (event: KeyboardEvent) =>
   event.key.length === 1 ? event.key.toLowerCase() : event.key;
-
-function getOverlay(status: Status) {
-  switch (status.state) {
-    case "ready":
-      return { title: "Tetris", text: "", button: "Play" };
-    case "paused":
-      return { title: "Paused", text: "", button: "Resume" };
-    case "over":
-      return {
-        title: "Game over",
-        text: `${format(status.score)} points${status.isNewBest ? " – new best!" : ""}`,
-        button: "Play again",
-      };
-    default:
-      return null;
-  }
-}
 
 export function TetrisGame() {
   const boardRef = useRef<HTMLCanvasElement>(null);
@@ -104,7 +86,7 @@ export function TetrisGame() {
     if (!board || !next || !hold) return;
 
     const game = new Game();
-    let previousBest = readBestScore();
+    let previousBest = readBestScore("tetris");
 
     // The direction pressed last is at the end and wins.
     let directions: number[] = [];
@@ -154,7 +136,7 @@ export function TetrisGame() {
         if (game.state === "paused") {
           game.togglePause();
         } else if (game.state !== "playing") {
-          previousBest = readBestScore();
+          previousBest = readBestScore("tetris");
           game.start();
         }
       },
@@ -192,7 +174,7 @@ export function TetrisGame() {
     const onVisibilityChange = () => {
       if (document.hidden) pauseIfPlaying();
     };
-    const keepScore = () => saveBestScore(game.score);
+    const keepScore = () => saveBestScore("tetris", game.score);
 
     let shownState: GameState | null = null;
     let frameId = 0;
@@ -251,8 +233,6 @@ export function TetrisGame() {
     };
   }, []);
 
-  const overlay = getOverlay(status);
-
   const pressTouch = (event: PointerEvent<HTMLButtonElement>, action: Action) => {
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -260,78 +240,41 @@ export function TetrisGame() {
   };
 
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <div className="flex items-baseline gap-4">
-          <Link href="/dashboard" className="theme-subtle text-sm hover:underline">
-            ← Pulse
-          </Link>
-          <h1 className="text-lg font-semibold sm:text-2xl">Tetris</h1>
-        </div>
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            disabled={status.state !== "playing"}
-            onClick={(event) => {
-              event.currentTarget.blur(); // otherwise the space bar would trigger the button
-              controlsRef.current?.togglePause();
-            }}
-            className="theme-toggle theme-text rounded-full px-4 py-2 text-xs font-semibold tracking-wide enabled:cursor-pointer disabled:opacity-45"
-          >
-            Pause
-          </button>
-          <div className="hidden sm:block">
-            <ThemeToggle />
-          </div>
-        </div>
-      </header>
-
+    <GamePage
+      title="Tetris"
+      state={status.state}
+      onPause={() => controlsRef.current?.togglePause()}
+    >
       <div className={styles.game}>
         <section className={styles.hold}>
           <h2 className={styles.label}>Hold</h2>
           <canvas ref={holdRef} className={styles.pieces} />
         </section>
 
-        <dl className={styles.stats}>
-          {[
-            ["Score", format(status.score)],
-            ["Best", format(status.best)],
+        <GameStats
+          items={[
+            ["Score", status.score],
+            ["Best", status.best],
             ["Level", status.level],
             ["Lines", status.lines],
-          ].map(([label, value]) => (
-            <div key={label}>
-              <dt className={styles.label}>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
+          ]}
+        />
 
-        <div className={styles.field}>
-          <canvas ref={boardRef} role="img" aria-label="Tetris board" />
-          {overlay ? (
-            <div className={styles.overlay}>
-              <p className={styles.overlayTitle}>{overlay.title}</p>
-              {overlay.text ? <p>{overlay.text}</p> : null}
-              <button type="button" onClick={() => controlsRef.current?.resume()}>
-                {overlay.button}
-              </button>
-            </div>
-          ) : null}
-        </div>
+        <GameBoard
+          canvasRef={boardRef}
+          title="Tetris"
+          state={status.state}
+          score={status.score}
+          isNewBest={status.isNewBest}
+          onResume={() => controlsRef.current?.resume()}
+        />
 
         <section className={styles.next}>
           <h2 className={styles.label}>Next</h2>
           <canvas ref={nextRef} className={styles.pieces} />
         </section>
 
-        <dl className={styles.keys}>
-          {KEY_HELP.map(([keys, effect]) => (
-            <div key={keys}>
-              <dt>{keys}</dt>
-              <dd className="theme-muted">{effect}</dd>
-            </div>
-          ))}
-        </dl>
+        <GameKeys items={KEY_HELP} />
 
         <div className={styles.touch}>
           {TOUCH_BUTTONS.map(({ action, label, path }) => (
@@ -352,6 +295,6 @@ export function TetrisGame() {
           ))}
         </div>
       </div>
-    </div>
+    </GamePage>
   );
 }
