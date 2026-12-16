@@ -1,5 +1,11 @@
 import type { OccupancyLevel, PoolArea, PoolData } from "@/types";
 
+// Area ids as used by https://www.swm.de/baeder/auslastung
+const DANTEBAD_SUMMER = 36;
+const DANTEBAD_WINTER = 30;
+const DANTEBAD_SAUNA = 33;
+const OLYMPIA = 66;
+
 interface SWMResponse {
   return_code: string;
   data: Array<{
@@ -8,9 +14,9 @@ interface SWMResponse {
   }>;
 }
 
-interface TicosEntry {
-  personCount: number;
-  maxPersonCount: number;
+interface Counts {
+  current: number;
+  max: number;
 }
 
 function toLevel(pct: number): OccupancyLevel {
@@ -19,7 +25,7 @@ function toLevel(pct: number): OccupancyLevel {
   return "LOW";
 }
 
-async function fetchSWM(areaId: number): Promise<{ current: number; max: number }> {
+async function fetchSWM(areaId: number): Promise<Counts> {
   const res = await fetch(
     `https://www.swm.de/.rest/bath/visitorCount?area_id=${areaId}`,
     { signal: AbortSignal.timeout(8000) },
@@ -30,33 +36,38 @@ async function fetchSWM(areaId: number): Promise<{ current: number; max: number 
   return { current: d.customer_amount, max: d.customer_amount_max };
 }
 
-async function fetchTicos(orgUnitId: number): Promise<{ current: number; max: number }> {
-  const res = await fetch(
-    `https://counter.ticos-systems.cloud/api/gates/counter?organizationUnitIds=${orgUnitId}`,
-    { signal: AbortSignal.timeout(8000) },
-  );
-  if (!res.ok) throw new Error(`ticos org ${orgUnitId}: HTTP ${res.status}`);
-  const json = (await res.json()) as TicosEntry[];
-  const d = json[0];
-  return { current: d.personCount, max: d.maxPersonCount };
-}
-
-function buildArea(id: string, name: string, counts: { current: number; max: number }): PoolArea {
+function buildArea(id: string, name: string, counts: Counts): PoolArea {
   const percentage = counts.max > 0 ? (counts.current / counts.max) * 100 : 0;
   return { id, name, current: counts.current, max: counts.max, percentage, level: toLevel(percentage) };
 }
 
+/**
+ * The Dantebad has separate counters for the summer lido and the heated winter pool, and the
+ * one out of season reports 0 rather than an error. Show the one with people in it; when both
+ * are empty (closed at night) go by the calendar.
+ */
+async function fetchDantebad(): Promise<PoolArea> {
+  const [summer, winter] = await Promise.all([fetchSWM(DANTEBAD_SUMMER), fetchSWM(DANTEBAD_WINTER)]);
+  const month = new Date().getMonth() + 1;
+  const isSummer =
+    summer.current === winter.current ? month >= 5 && month <= 9 : summer.current > winter.current;
+
+  return isSummer
+    ? buildArea("dantebad-freibad", "Dantebad Freibad", summer)
+    : buildArea("dantebad-winter", "Dante-Winter-Warmfreibad", winter);
+}
+
 export async function getPoolData(): Promise<PoolData> {
-  const [danteFreibad, danteSauna, olympia] = await Promise.allSettled([
-    fetchSWM(36),
-    fetchSWM(33),
-    fetchTicos(30182),
+  const [dantebad, danteSauna, olympia] = await Promise.allSettled([
+    fetchDantebad(),
+    fetchSWM(DANTEBAD_SAUNA),
+    fetchSWM(OLYMPIA),
   ]);
 
   const pools: PoolArea[] = [];
 
-  if (danteFreibad.status === "fulfilled") {
-    pools.push(buildArea("dantebad-freibad", "Dantebad Freibad", danteFreibad.value));
+  if (dantebad.status === "fulfilled") {
+    pools.push(dantebad.value);
   }
   if (danteSauna.status === "fulfilled") {
     pools.push(buildArea("dantebad-sauna", "Dantebad Sauna", danteSauna.value));

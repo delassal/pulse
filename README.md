@@ -106,7 +106,7 @@ See [CLAUDE.md](CLAUDE.md) for the authoritative architecture, caching, and them
 - Macro: FRED CSV (primary), BLS API for US CPI, CBR HTML scrape for Russia
 - Weather: Open-Meteo geocoding + forecast APIs (default city: Munich)
 - News: BBC World News RSS feed
-- Pool: SWM + ticos-systems visitor-count APIs (M-Bäder)
+- Pool: SWM visitor-count API (M-Bäder)
 - Gym: Fitness First usage API (club week endpoint)
 - Flights: Travelpayouts (Aviasales) Data API, `prices_for_dates`: with `unique=true` for one cheapest fare per destination and month, then per route for the cheapest round trip per length of stay. Fare cards link the same dates on Trip.com and Google Flights; neither offers a public price API, so they are not crawled
 - Travel: Auswärtiges Amt Open Data, US State Department advisory RSS, Global Affairs Canada open data, UK FCDO travel advice (GOV.UK Content API)

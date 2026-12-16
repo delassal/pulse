@@ -85,7 +85,7 @@ Response:
 
 ## GET /api/pool
 
-Purpose: Returns current occupancy for the configured M-Bäder areas (Dantebad Freibad, Dantebad Sauna, Olympia-Schwimmhalle). Partial failures are tolerated — only the areas that responded are returned.
+Purpose: Returns current occupancy for the configured M-Bäder areas (Dantebad pool, Dantebad Sauna, Olympia-Schwimmhalle), all from the SWM visitor-count API. The Dantebad entry is the summer lido (`dantebad-freibad`) or the heated winter pool (`dantebad-winter`), whichever is in use. Partial failures are tolerated — only the areas that responded are returned.
 
 Response:
 - pools: { id: string; name: string; current: number; max: number; percentage: number; level: LOW | MEDIUM | HIGH }[]
