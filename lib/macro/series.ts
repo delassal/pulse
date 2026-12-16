@@ -93,21 +93,17 @@ export function compactMarketHistory(indicator: MacroIndicator): MacroIndicator 
   return { ...indicator, history: compact };
 }
 
+/** Year-on-year change of a monthly series. Matched by date, since months can be missing. */
 export function toYoySeries(points: SeriesPoint[]) {
-  return points
-    .map((point, index) => {
-      const priorYear = points[index - 12];
+  const valueByMonth = new Map(points.map((point) => [point.date.slice(0, 7), point.value]));
 
-      if (!priorYear || priorYear.value === 0) {
-        return null;
-      }
-
-      return {
-        date: point.date,
-        value: ((point.value - priorYear.value) / priorYear.value) * 100,
-      };
-    })
-    .filter((point): point is SeriesPoint => point !== null);
+  return points.flatMap((point) => {
+    const priorYear = valueByMonth.get(
+      `${Number(point.date.slice(0, 4)) - 1}${point.date.slice(4, 7)}`,
+    );
+    if (!priorYear) return [];
+    return [{ date: point.date, value: ((point.value - priorYear) / priorYear) * 100 }];
+  });
 }
 
 export function mergeRegionHistory(

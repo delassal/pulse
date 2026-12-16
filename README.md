@@ -103,7 +103,7 @@ See [CLAUDE.md](CLAUDE.md) for the authoritative architecture, caching, and them
 ## Data Sources
 
 - ETF: Yahoo Finance chart API (S&P 500 IDUS.L, STOXX 600 EXSA.DE, EM IMI EIMU.L, FTSE All-World VWCE.DE)
-- Macro: FRED CSV (primary), BLS API for US CPI, CBR HTML scrape for Russia
+- Macro: Yahoo Finance (VIX, EUR/USD, oil, gold), BIS statistics API (inflation and policy rates), BLS API for US CPI, CBR HTML scrape for Russia
 - Weather: Open-Meteo geocoding + forecast APIs (default city: Munich)
 - News: BBC World News RSS feed
 - Pool: SWM visitor-count API (M-Bäder)

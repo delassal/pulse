@@ -1,5 +1,5 @@
 // Russia inflation + key rate, scraped from the Central Bank of Russia (CBR)
-// HTML pages. Fragile by nature — callers fall back to FRED proxies on failure.
+// HTML pages. Fragile by nature — callers fall back to BIS on failure.
 
 import type { MacroIndicator } from "@/types";
 import { toNumber } from "@/lib/utils";
@@ -37,7 +37,7 @@ function parseCbrMonthYear(value: string) {
   return `${year}-${month}-01`;
 }
 
-export async function fetchRussiaDepositFacilityProxy(): Promise<MacroIndicator> {
+export async function fetchRussiaPolicyRate(): Promise<MacroIndicator> {
   const from = toCbrDate(FETCH_START_DATE);
   const to = toCbrDate(new Date().toISOString().slice(0, 10));
   const url = `${CBR_KEY_RATE_URL}&UniDbQuery.From=${from}&UniDbQuery.To=${to}`;
@@ -71,14 +71,14 @@ export async function fetchRussiaDepositFacilityProxy(): Promise<MacroIndicator>
 
   return buildIndicator(
     "policy_rate_russia",
-    "Deposit Facility (CBR proxy)",
+    "Key rate (CBR)",
     "%",
     sortedPoints,
     MACRO_HISTORY_POINTS,
   );
 }
 
-export async function fetchRussiaInflationProxy(): Promise<MacroIndicator> {
+export async function fetchRussiaInflation(): Promise<MacroIndicator> {
   const from = toCbrDate(FETCH_START_DATE);
   const to = toCbrDate(new Date().toISOString().slice(0, 10));
   const url = `${CBR_INFLATION_URL}&UniDbQuery.From=${encodeURIComponent(from)}&UniDbQuery.To=${encodeURIComponent(to)}`;
@@ -156,7 +156,7 @@ export async function fetchRussiaInflationProxy(): Promise<MacroIndicator> {
 
   return buildIndicator(
     "inflation_russia",
-    "Inflation (CBR proxy)",
+    "Inflation (CBR)",
     "%",
     points,
     MACRO_HISTORY_POINTS,

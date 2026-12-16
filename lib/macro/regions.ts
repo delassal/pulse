@@ -1,105 +1,71 @@
-// Per-region inflation + policy-rate orchestration, picking the right source
-// (FRED / BLS / CBR) per region and falling back to FRED proxies on failure.
+// Per-region inflation + policy-rate orchestration. BIS covers every region; the US (BLS) and
+// Russia (CBR) use their fresher national source first and fall back to BIS.
 
 import type { MacroIndicator, MacroRegionContext } from "@/types";
 import {
   MACRO_HISTORY_POINTS,
   type RegionSeriesConfig,
 } from "@/lib/macro/constants";
-import { fetchCsvSeries, fetchUsDepositFacility } from "@/lib/macro/fred";
+import { type BisSeries, pointsFor } from "@/lib/macro/bis";
 import { fetchUsInflation } from "@/lib/macro/bls";
-import {
-  fetchRussiaDepositFacilityProxy,
-  fetchRussiaInflationProxy,
-} from "@/lib/macro/cbr";
-import {
-  buildIndicator,
-  mergeRegionHistory,
-  toYoySeries,
-} from "@/lib/macro/series";
+import { fetchRussiaInflation, fetchRussiaPolicyRate } from "@/lib/macro/cbr";
+import { buildIndicator, mergeRegionHistory } from "@/lib/macro/series";
 
-async function fetchRegionalInflation(config: RegionSeriesConfig): Promise<MacroIndicator> {
-  if (config.id === "us") {
-    try {
-      return await fetchUsInflation();
-    } catch {
-      const fallbackPoints = await fetchCsvSeries(config.inflationUrl);
-
-      return buildIndicator(
-        `inflation_${config.id}`,
-        "Inflation (FRED proxy)",
-        "%",
-        toYoySeries(fallbackPoints),
-        MACRO_HISTORY_POINTS,
-      );
-    }
-  }
-
-  if (config.id === "russia") {
-    try {
-      return await fetchRussiaInflationProxy();
-    } catch {
-      const fallbackPoints = await fetchCsvSeries(config.inflationUrl);
-
-      return buildIndicator(
-        `inflation_${config.id}`,
-        "Inflation (FRED proxy)",
-        "%",
-        fallbackPoints,
-        MACRO_HISTORY_POINTS,
-      );
-    }
-  }
-
-  const points = await fetchCsvSeries(config.inflationUrl);
-
-  const yoySeries = toYoySeries(points);
-
-  return buildIndicator(
-    `inflation_${config.id}`,
-    "Inflation",
-    "%",
-    yoySeries,
-    MACRO_HISTORY_POINTS,
-  );
+/** The BIS requests, shared by all regions. */
+export interface BisSources {
+  inflation: Promise<BisSeries>;
+  policyRates: Promise<BisSeries>;
 }
 
-async function fetchRegionalPolicyRate(config: RegionSeriesConfig): Promise<MacroIndicator> {
-  if (config.id === "us") {
-    return fetchUsDepositFacility();
+async function withFallback<T>(primary: () => Promise<T>, fallback: () => Promise<T>) {
+  try {
+    return await primary();
+  } catch {
+    return fallback();
   }
-
-  if (config.id === "russia") {
-    try {
-      return await fetchRussiaDepositFacilityProxy();
-    } catch {
-      const fallbackPoints = await fetchCsvSeries(config.depositFacilityUrl);
-
-      return buildIndicator(
-        `policy_rate_${config.id}`,
-        "Deposit Facility (FRED proxy)",
-        "%",
-        fallbackPoints,
-        MACRO_HISTORY_POINTS,
-      );
-    }
-  }
-
-  const points = await fetchCsvSeries(config.depositFacilityUrl);
-
-  return buildIndicator(
-    `policy_rate_${config.id}`,
-    "Deposit Facility",
-    "%",
-    points,
-    MACRO_HISTORY_POINTS,
-  );
 }
 
-export async function fetchRegionContext(config: RegionSeriesConfig): Promise<MacroRegionContext> {
+function fetchRegionalInflation(
+  config: RegionSeriesConfig,
+  bis: BisSources,
+): Promise<MacroIndicator> {
+  const fromBis = async () =>
+    buildIndicator(
+      `inflation_${config.id}`,
+      "Inflation (BIS)",
+      "%",
+      pointsFor(await bis.inflation, config.bisArea),
+      MACRO_HISTORY_POINTS,
+    );
+
+  if (config.id === "us") return withFallback(fetchUsInflation, fromBis);
+  if (config.id === "russia") return withFallback(fetchRussiaInflation, fromBis);
+  return fromBis();
+}
+
+function fetchRegionalPolicyRate(
+  config: RegionSeriesConfig,
+  bis: BisSources,
+): Promise<MacroIndicator> {
+  const fromBis = async () =>
+    buildIndicator(
+      `policy_rate_${config.id}`,
+      "Policy rate (BIS)",
+      "%",
+      pointsFor(await bis.policyRates, config.bisArea),
+      MACRO_HISTORY_POINTS,
+    );
+
+  return config.id === "russia" ? withFallback(fetchRussiaPolicyRate, fromBis) : fromBis();
+}
+
+export async function fetchRegionContext(
+  config: RegionSeriesConfig,
+  bis: BisSources,
+): Promise<MacroRegionContext> {
   const [inflation, policyRate] = await Promise.all([
-    fetchRegionalInflation(config),
-    fetchRegionalPolicyRate(config),
+    fetchRegionalInflation(config, bis),
+    fetchRegionalPolicyRate(config, bis),
   ]);
 
   if (!inflation.history || !policyRate.history) {
@@ -107,7 +73,7 @@ export async function fetchRegionContext(config: RegionSeriesConfig): Promise<Ma
   }
 
   // The chart uses the merged monthly history. Of the raw series (thousands of daily
-  // points for some policy rates) the client only reads the latest date, for the
+  // points for the policy rates) the client only reads the latest date, for the
   // freshness note, so only that point is sent.
   return {
     id: config.id,

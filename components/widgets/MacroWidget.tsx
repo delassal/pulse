@@ -31,7 +31,7 @@ const MARKET_RANGES: Array<{ id: MarketRange; label: string; months: number }> =
 const MARKET_EXPLAINERS: Record<string, string> = {
   vix: "Expected 30-day swings of the S&P 500. Below 15 is calm, above 25 signals market stress.",
   eur_usd: "US dollars per euro. Rising means a stronger euro, making US assets and imports cheaper for you.",
-  oil_wti: "US crude benchmark in USD per barrel. Feeds into fuel prices and headline inflation.",
+  oil_wti: "US crude futures in USD per barrel. Feeds into fuel prices and headline inflation.",
   gold: "COMEX futures in USD per troy ounce. A safe haven that tends to rise on uncertainty or falling real rates.",
 };
 
@@ -341,7 +341,7 @@ function renderRegionTooltip() {
           Inflation: {typeof inflationValue === "number" ? `${inflationValue.toFixed(2)}%` : "-"}
         </p>
         <p className="text-xs text-[color:#2563eb]">
-          Deposit Facility: {typeof policyRateValue === "number" ? `${policyRateValue.toFixed(2)}%` : "-"}
+          Policy rate: {typeof policyRateValue === "number" ? `${policyRateValue.toFixed(2)}%` : "-"}
         </p>
       </div>
     );
@@ -484,7 +484,7 @@ function RegionPanel({ region }: { region: MacroRegionContext }) {
           </p>
         </div>
         <div>
-          <p className="theme-muted text-[11px]">Deposit Facility</p>
+          <p className="theme-muted text-[11px]">Policy rate</p>
           <p className="theme-text text-xl font-semibold">
             {formatValue(region.policyRate.value, region.policyRate.unit)}
           </p>
@@ -498,7 +498,7 @@ function RegionPanel({ region }: { region: MacroRegionContext }) {
       </div>
 
       <p className="theme-muted mt-3 text-[11px]">
-        Red line: Inflation | Blue line: Deposit Facility
+        Red line: Inflation | Blue line: Policy rate
       </p>
       <RegionMacroChart points={region.history} />
     </div>

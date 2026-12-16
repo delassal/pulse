@@ -28,13 +28,13 @@ Response (array, or a single object when `isin` is provided):
 
 ## GET /api/macro
 
-Purpose: Returns grouped market + macro indicators for a concise morning briefing. Regional charts pair inflation with a deposit-facility style rate (direct series where available, closest policy-rate proxy otherwise).
+Purpose: Returns grouped market + macro indicators for a concise morning briefing. Regional charts pair year-on-year inflation with the central bank policy rate. Markets come from Yahoo Finance; regions from the BIS statistics API, with BLS first for US inflation and the CBR first for Russia.
 
 Sources that fail or take longer than 12 s are left out and `sources` then contains `"partial"`. Complete results are cached for 15 min, partial ones for 1 min.
 
 Current indicator set:
 - Markets Today: VIX, EUR/USD, Oil (WTI), Gold
-- Macro Environment: Inflation + Deposit Facility by region (EU, UK, US, Russia, China), plus PMI
+- Macro Environment: Inflation + policy rate by region (EU, UK, US, Russia, China), plus PMI
 
 Response:
 - marketsToday: { id: string; label: string; value: number; change?: number; unit: string; history?: { date: string; value: number }[] }[]

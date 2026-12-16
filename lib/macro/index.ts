@@ -4,11 +4,11 @@
 
 import type { MacroData } from "@/types";
 import { REGION_SERIES_CONFIGS } from "@/lib/macro/constants";
-import { fetchEurUsd, fetchOil, fetchVix } from "@/lib/macro/fred";
+import { fetchBisInflation, fetchBisPolicyRates } from "@/lib/macro/bis";
 import { describeError } from "@/lib/macro/http";
 import { fetchRegionContext } from "@/lib/macro/regions";
 import { compactMarketHistory } from "@/lib/macro/series";
-import { fetchGold } from "@/lib/macro/yahoo";
+import { fetchEurUsd, fetchGold, fetchOil, fetchVix } from "@/lib/macro/yahoo";
 
 function fulfilledValues<T>(results: PromiseSettledResult<T>[]): T[] {
   return results.flatMap((result) =>
@@ -38,9 +38,10 @@ function withFirstFailureReason<T>(message: string, results: PromiseSettledResul
 }
 
 export async function getMacroData(): Promise<MacroData> {
+  const bis = { inflation: fetchBisInflation(), policyRates: fetchBisPolicyRates() };
   const [marketsTodayResults, regionResults] = await Promise.all([
     Promise.allSettled([fetchVix(), fetchEurUsd(), fetchOil(), fetchGold()]),
-    Promise.allSettled(REGION_SERIES_CONFIGS.map((config) => fetchRegionContext(config))),
+    Promise.allSettled(REGION_SERIES_CONFIGS.map((config) => fetchRegionContext(config, bis))),
   ]);
 
   logFailures(["vix", "eur_usd", "oil_wti", "gold"], marketsTodayResults);
@@ -62,26 +63,10 @@ export async function getMacroData(): Promise<MacroData> {
 
   const hadFailures = hasAnyFailure(marketsTodayResults) || hasAnyFailure(regionResults);
 
-  const sources = new Set<string>(["FRED"]);
-  const usesBls = regions.some((region) =>
-    region.inflation.label.includes("BLS"),
-  );
-  const usesCbr = regions.some(
-    (region) =>
-      region.policyRate.label.includes("CBR")
-      || region.inflation.label.includes("CBR"),
-  );
-
-  if (marketsToday.some((indicator) => indicator.id === "gold")) {
-    sources.add("Yahoo");
-  }
-
-  if (usesBls) {
-    sources.add("BLS");
-  }
-
-  if (usesCbr) {
-    sources.add("CBR");
+  const sources = new Set<string>(["Yahoo"]);
+  const regionLabels = regions.flatMap((region) => [region.inflation.label, region.policyRate.label]);
+  for (const source of ["BIS", "BLS", "CBR"]) {
+    if (regionLabels.some((label) => label.includes(source))) sources.add(source);
   }
 
   if (hadFailures) {
