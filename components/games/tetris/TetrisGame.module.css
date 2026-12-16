@@ -1,0 +1,206 @@
+.page {
+  --board-h: clamp(320px, calc(100dvh - 136px), 760px);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  font-variant-numeric: tabular-nums;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.game {
+  display: grid;
+  grid-template:
+    "hold  field next" 122px
+    "stats field next" auto
+    "stats field keys" 1fr
+    / 150px auto 150px;
+  gap: 24px 28px;
+  justify-content: center;
+}
+
+.label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.pieces {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  border-radius: 12px;
+  background: var(--game-well);
+}
+
+.hold { grid-area: hold; }
+.hold .pieces { height: 96px; }
+.next { grid-area: next; }
+.next .pieces { height: 240px; }
+
+.stats {
+  grid-area: stats;
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.stats dd {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.keys {
+  grid-area: keys;
+  align-self: end;
+  display: grid;
+  gap: 6px;
+  font-size: 0.8125rem;
+}
+
+.keys div {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+}
+
+.keys dt { font-weight: 600; }
+
+.field {
+  grid-area: field;
+  position: relative;
+  height: var(--board-h);
+  aspect-ratio: 1 / 2;
+  background: var(--game-well);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.field canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The board is dark in both themes, so its text colours are fixed. */
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 16px;
+  text-align: center;
+  color: #e5eef8;
+  background: rgb(8 15 27 / 0.82);
+}
+
+.overlayTitle {
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.overlay button {
+  margin-top: 8px;
+  padding: 12px 28px;
+  border-radius: 999px;
+  font-weight: 600;
+  background: #57d7cb;
+  color: #08111c;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.overlay button:hover { background: #7fe3da; }
+
+.overlay button:focus-visible {
+  outline: 3px solid #e5eef8;
+  outline-offset: 3px;
+}
+
+.touch { display: none; }
+
+/* Phones and narrow windows: figures on top, buttons below */
+@media (max-width: 720px), (pointer: coarse) {
+  .page {
+    --board-h: clamp(240px, min(calc(100dvh - 222px), calc(200vw - 64px)), 900px);
+    gap: 10px;
+  }
+
+  .game {
+    grid-template:
+      "hold  stats next" 68px
+      "field field field" auto
+      "touch touch touch" 60px
+      / 72px 1fr 112px;
+    gap: 10px;
+    width: 100%;
+    max-width: 520px;
+    margin: 0 auto;
+  }
+
+  .hold .pieces,
+  .next .pieces {
+    height: 46px;
+    margin-top: 4px;
+    border-radius: 8px;
+  }
+
+  .stats {
+    grid-template-columns: 1fr 1fr;
+    gap: 2px 12px;
+  }
+
+  .stats dd { font-size: 0.9375rem; }
+  .stats .label { line-height: 1.2; }
+  .keys { display: none; }
+  .field { justify-self: center; }
+  .overlayTitle { font-size: 1.75rem; }
+
+  .touch {
+    grid-area: touch;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+  }
+
+  .touch button {
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel);
+    touch-action: none;
+    -webkit-touch-callout: none;
+  }
+
+  .touch button:active { background: var(--accent-soft); }
+
+  .touch [data-primary] {
+    border-color: transparent;
+    background: var(--accent);
+    color: var(--background);
+  }
+
+  .touch [data-primary]:active { background: var(--accent-strong); }
+
+  .touch svg {
+    width: 26px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}

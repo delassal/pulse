@@ -214,3 +214,26 @@ export function PlaneIcon(props: SVGProps<SVGSVGElement>) {
     </svg>
   );
 }
+
+export function GamesIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M7.5 7h9a5 5 0 0 1 4.9 4.2l.6 3.7a2.6 2.6 0 0 1-4.6 2L15.5 15h-7l-1.9 1.9a2.6 2.6 0 0 1-4.6-2l.6-3.7A5 5 0 0 1 7.5 7Z" />
+      <path d="M8 9.5v3" />
+      <path d="M6.5 11h3" />
+      <path d="M15 11h.01" />
+      <path d="M17.5 11h.01" />
+    </svg>
+  );
+}
+
+export function TetrisIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M9 6h6v6h6v6H3v-6h6Z" />
+      <path d="M9 12v6" />
+      <path d="M15 12v6" />
+      <path d="M9 12h6" />
+    </svg>
+  );
+}

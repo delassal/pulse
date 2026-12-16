@@ -5,8 +5,9 @@ import { MacroWidget } from "@/components/widgets/MacroWidget";
 import { PoolWidget } from "@/components/widgets/PoolWidget";
 import { TravelWidget } from "@/components/widgets/TravelWidget";
 import { FlightsWidget } from "@/components/widgets/FlightsWidget";
+import { TetrisWidget } from "@/components/widgets/TetrisWidget";
 import { DailyBriefingWidget } from "@/components/widgets/DailyBriefingWidget";
-import { FinancialsIcon, MacroIcon, PersonalIcon } from "@/components/ui/Icons";
+import { FinancialsIcon, GamesIcon, MacroIcon, PersonalIcon } from "@/components/ui/Icons";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { RefreshButton } from "@/components/ui/RefreshButton";
 import { LastUpdated } from "@/components/ui/LastUpdated";
@@ -94,6 +95,17 @@ export default function DashboardPage() {
           />
           <div className="grid grid-cols-1 gap-4">
             <MacroWidget />
+          </div>
+        </section>
+
+        <section>
+          <SectionHeader
+            title="Games"
+            description="A quick round in between."
+            icon={<GamesIcon className="h-5 w-5" />}
+          />
+          <div className="grid grid-cols-1 gap-4">
+            <TetrisWidget />
           </div>
         </section>
       </div>

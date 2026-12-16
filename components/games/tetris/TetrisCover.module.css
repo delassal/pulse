@@ -1,0 +1,96 @@
+.stage { perspective: 1100px; }
+
+.frame {
+  --look-x: 0;
+  --look-y: 0;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 60% 90% at 50% 105%, rgb(87 215 203 / 0.2), transparent),
+    radial-gradient(ellipse 50% 80% at 85% -10%, rgb(176 122 217 / 0.24), transparent),
+    radial-gradient(ellipse 50% 80% at 12% -10%, rgb(91 127 224 / 0.24), transparent),
+    var(--game-well);
+  transform: rotateX(calc(var(--look-y) * -3deg)) rotateY(calc(var(--look-x) * 3deg));
+  transition: transform 300ms ease-out;
+}
+
+.frame svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Layers move against the pointer, nearer ones further. */
+.layer {
+  transform: translate(
+    calc(var(--look-x) * var(--depth) * -1),
+    calc(var(--look-y) * var(--depth) * -0.5)
+  );
+  transition: transform 300ms ease-out;
+}
+
+.piece {
+  transform: rotate(calc((var(--angle) + var(--look-x) * var(--spin)) * 1deg));
+  transition: transform 500ms ease-out;
+}
+
+.skyline { fill: rgb(148 163 184 / 0.11); }
+.far { opacity: 0.3; }
+.near { opacity: 0.8; }
+.front { filter: blur(3px); opacity: 0.75; }
+
+/* The I waits above its gap, tilted, and falls in with a small bounce. */
+.drop {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: translateY(-46px) rotate(14deg);
+  transition: transform 350ms ease-out;
+}
+
+.frame[data-landed] .drop,
+a:hover .drop,
+a:focus-visible .drop {
+  transform: none;
+  transition: transform 620ms linear(0, 0.06 12%, 0.25 25%, 0.56 38%, 1 50%, 0.93 60%, 0.91 66%, 0.94 73%, 1 82%, 0.985 90%, 1);
+}
+
+.frame[data-landed] .word,
+a:hover .word,
+a:focus-visible .word {
+  animation: flash 520ms ease-out 310ms;
+}
+
+@keyframes flash {
+  0% { filter: none; }
+  20% { filter: brightness(1.55); }
+  100% { filter: none; }
+}
+
+.light {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(
+    circle 220px at calc(50% + var(--look-x) * 50%) calc(50% + var(--look-y) * 50%),
+    rgb(255 255 255 / 0.13),
+    transparent
+  );
+  transition: opacity 300ms ease-out;
+}
+
+a:hover .light { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .frame,
+  .layer,
+  .piece,
+  .drop {
+    transition: none !important;
+  }
+
+  .frame,
+  .layer { transform: none; }
+  .piece { transform: rotate(calc(var(--angle) * 1deg)); }
+  .drop { transform: none; }
+  .word { animation: none !important; }
+}
