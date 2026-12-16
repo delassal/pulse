@@ -58,6 +58,11 @@ export function cheapestAccepted(
   return best;
 }
 
+/** Fares carried over from an earlier crawl can lie in the past by now. */
+export function hasDeparted(fare: FlightFare, now = new Date()): boolean {
+  return fare.departureAt.slice(0, 10) < now.toISOString().slice(0, 10);
+}
+
 /** Nonstop both ways, out on a Thursday or Friday and back on the Sunday or Monday after. */
 export function isWeekendTrip(fare: FlightFare): boolean {
   const nights = stayNights(fare.departureAt, fare.returnAt);
@@ -157,6 +162,7 @@ export function topLongHaulFares(snapshot: FlightSnapshot, count: number): Fligh
         const nights = stayNights(candidate.departureAt, candidate.returnAt);
         return (
           nights !== null &&
+          !hasDeparted(candidate) &&
           HOLIDAY_STAYS.includes(stayFor(nights)) &&
           withinTravelTime(candidate, limit)
         );

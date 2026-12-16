@@ -9,6 +9,7 @@ import { useChartSize } from "@/components/ui/useChartSize";
 import {
   FLIGHT_STAYS,
   cheapestAccepted,
+  hasDeparted,
   isWeekendTrip,
   stayFor,
   stayNights,
@@ -168,14 +169,17 @@ function stopsLabel(stops: number) {
 function tripStopsLabel(fare: FlightFare) {
   const out = stopsLabel(fare.transfers);
   if (!fare.returnAt || fare.returnTransfers === null) return out;
-  const back = stopsLabel(fare.returnTransfers);
-  return out === back ? out : `${out} / ${back}`;
+  if (fare.transfers === fare.returnTransfers) return out;
+  if (fare.transfers > 0 && fare.returnTransfers > 0) {
+    return `${fare.transfers} / ${fare.returnTransfers} stops`;
+  }
+  return `${out} / ${stopsLabel(fare.returnTransfers)}`;
 }
 
 function travelTimeLabel(fare: FlightFare) {
   const duration = durationLabel(fare.duration);
   if (!duration) return null;
-  return fare.returnAt ? `${duration} both ways` : duration;
+  return fare.returnAt ? `${duration} total` : duration;
 }
 
 function datesLabel(fare: FlightFare) {
@@ -251,6 +255,7 @@ function buildRows(data: FlightData, filters: Filters): Row[] {
 
     const limit = slow ? Infinity : travelTimeLimit(destination, preset !== "all");
     const accept = (fare: FlightFare) => {
+      if (hasDeparted(fare)) return false;
       if (!withinTravelTime(fare, limit)) return false;
       if (trip === "oneWay") return true;
       const nights = stayNights(fare.departureAt, fare.returnAt);
@@ -350,18 +355,9 @@ function FareCard({
 }: {
   destination: FlightDestination;
   month: string;
-  fare: FlightFare | undefined;
+  fare: FlightFare;
   highlighted: boolean;
 }) {
-  if (!fare) {
-    return (
-      <div className="theme-panel rounded-xl p-3 opacity-60">
-        <p className="theme-muted text-xs font-semibold uppercase tracking-wide">{monthLabel(month)}</p>
-        <p className="theme-subtle mt-1 text-sm">No fitting fare</p>
-      </div>
-    );
-  }
-
   return (
     <div
       // Outline, not ring: .theme-panel sets its own box-shadow, which a ring could not override.
@@ -468,73 +464,89 @@ function DestinationRow({
   const isDeal = usual !== null && discount >= DEAL_DISCOUNT;
 
   return (
-    <li id={`flight-${destination.code}`} className="theme-surface scroll-mt-4 overflow-hidden rounded-2xl">
+    <li id={`flight-${destination.code}`} className="scroll-mt-4">
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex w-full items-start gap-3 p-3.5 text-left sm:gap-4 sm:p-4"
+        className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-[color:var(--accent-soft)] sm:px-4"
       >
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1 lg:grid lg:grid-cols-[minmax(0,1fr)_13rem_12rem] lg:items-center lg:gap-4">
+          <div className="flex min-w-0 items-center gap-2">
             {destination.countryCode ? (
               <span className="flex-none text-sm leading-none" aria-hidden>
                 {flagEmoji(destination.countryCode)}
               </span>
             ) : null}
-            <p className="truncate font-semibold">{destination.name}</p>
-            <span className="theme-subtle hidden truncate text-xs sm:inline">{destination.country}</span>
+            <p className="max-w-[85%] flex-none truncate font-semibold">{destination.name}</p>
+            <span className="theme-subtle min-w-0 truncate text-xs">{destination.country}</span>
           </div>
-          <p className="mt-0.5 text-sm">
+          <p className="truncate text-sm">
             {datesLabel(best.fare)}
             {best.fare.returnAt ? <span className="theme-muted"> · {nightsLabel(best.fare)}</span> : null}
           </p>
-          <p className="theme-subtle text-xs">
+          <p className="theme-subtle truncate text-xs">
             {[tripStopsLabel(best.fare), travelTimeLabel(best.fare)].filter(Boolean).join(" · ")}
           </p>
-          <div className="mt-2.5 max-w-sm">
-            <MonthStrip
-              byMonth={byMonth}
-              months={months}
-              month={filters.month}
-              bestMonth={best.month}
-            />
-          </div>
         </div>
 
-        <div className="flex-none text-right">
-          <p className="text-lg font-semibold leading-tight">{euro.format(best.fare.price)}</p>
+        <div className="flex flex-none flex-col items-end tabular-nums lg:w-60 lg:flex-row-reverse lg:items-center lg:gap-2.5">
+          <p className="font-semibold lg:min-w-16 lg:text-right">{euro.format(best.fare.price)}</p>
           {isDeal ? (
             <>
-              <p className="theme-subtle text-xs">usually {euro.format(usual)}</p>
-              <span className="mt-1 inline-block rounded-full bg-[color:var(--accent-soft)] px-2 py-px text-[11px] font-semibold text-[color:var(--accent)]">
+              <span className="rounded-full bg-[color:var(--accent-soft)] px-2 py-px text-[11px] font-semibold text-[color:var(--accent)]">
                 −{Math.round(discount * 100)}%
               </span>
+              <span className="theme-subtle text-xs">usually {euro.format(usual)}</span>
             </>
           ) : null}
         </div>
+
+        <svg
+          aria-hidden
+          viewBox="0 0 12 12"
+          className={`theme-subtle h-3 w-3 flex-none transition-transform ${open ? "rotate-180" : ""}`}
+        >
+          <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </button>
 
       {open ? (
-        <div className="border-t px-3.5 pb-4 pt-3 sm:px-4" style={{ borderColor: "var(--border)" }}>
-          <p className="theme-muted mb-1 text-xs font-semibold uppercase tracking-wide">
-            Cheapest fare, daily
-            <span className="theme-subtle font-medium normal-case tracking-normal">
-              {" "}
-              · any dates and travel time{usual ? ` · usually ${euro.format(usual)}` : ""}
-            </span>
-          </p>
-          <PriceHistory values={row.history} />
-          <div className="mt-3 grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 lg:grid-cols-3">
-            {months.map((month) => (
-              <FareCard
-                key={month}
-                destination={destination}
-                month={month}
-                fare={byMonth.get(month)}
-                highlighted={month === best.month}
+        <div className="px-3.5 pb-4 pt-1.5 sm:px-4">
+          <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
+            <div className="min-w-0">
+              <p className="theme-muted mb-2 text-xs font-semibold uppercase tracking-wide">By departure month</p>
+              <MonthStrip
+                byMonth={byMonth}
+                months={months}
+                month={filters.month}
+                bestMonth={best.month}
               />
-            ))}
+            </div>
+            <div className="min-w-0">
+              <p className="theme-muted mb-1 text-xs font-semibold uppercase tracking-wide">
+                Cheapest fare, daily
+                <span className="theme-subtle font-medium normal-case tracking-normal">
+                  {" "}
+                  · any dates{usual ? `, usually ${euro.format(usual)}` : ""}
+                </span>
+              </p>
+              <PriceHistory values={row.history} />
+            </div>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 lg:grid-cols-3">
+            {months.map((month) => {
+              const fare = byMonth.get(month);
+              return fare ? (
+                <FareCard
+                  key={month}
+                  destination={destination}
+                  month={month}
+                  fare={fare}
+                  highlighted={month === best.month}
+                />
+              ) : null;
+            })}
           </div>
         </div>
       ) : null}
@@ -936,7 +948,7 @@ export function FlightExplorer() {
           />
         </section>
       ) : (
-        <ul className="space-y-2.5">
+        <ul className="theme-surface divide-y divide-[color:var(--border)] overflow-hidden rounded-2xl">
           {rows.slice(0, visible).map((row) => (
             <DestinationRow
               key={row.destination.code}
@@ -969,12 +981,12 @@ export function FlightExplorer() {
         not live quotes: check the final price on the booking page, or compare the same dates on Trip.com and
         Google Flights from a fare card. The usual price is the median of a destination&apos;s cheapest fare
         per day since tracking began on {trackedSince}. Connections that take far longer than the fastest one
-        are hidden.
+        are hidden; travel times count both directions.
         {stay && stayRoutes && stayRoutes.refreshed < stayRoutes.total
           ? ` Trip lengths were refreshed for ${stayRoutes.refreshed} of ${stayRoutes.total} route-months in the latest crawl, the rest follow over the next days.`
           : ""}
         {view === "list"
-          ? " The bars are the departure months, coloured from that destination’s cheapest month (teal) to its most expensive (orange); grey means no fitting fare, the outlined bar is the month of the price shown."
+          ? " The bars of an opened destination are the departure months, coloured from its cheapest month (teal) to its most expensive (orange); grey means no fitting fare, the outlined bar is the cheapest month."
           : ""}
       </p>
     </div>
