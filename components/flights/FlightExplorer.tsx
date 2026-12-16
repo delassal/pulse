@@ -2,9 +2,11 @@
 
 import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { Line, LineChart, Tooltip, YAxis } from "recharts";
 import type { FlightMapPlace } from "@/components/flights/FlightMap";
+import { useTravelAdvisories } from "@/components/travel/useTravelAdvisories";
 import { useChartSize } from "@/components/ui/useChartSize";
 import {
   FLIGHT_STAYS,
@@ -27,6 +29,7 @@ import type {
   FlightHistory,
   FlightRegion,
   FlightStay,
+  TravelAdvisory,
 } from "@/types";
 
 // The world geometry is only needed once someone opens the map.
@@ -449,12 +452,14 @@ function PriceHistory({ values }: { values: number[] }) {
 
 function DestinationRow({
   row,
+  advisory,
   months,
   filters,
   open,
   onToggle,
 }: {
   row: Row;
+  advisory: TravelAdvisory | undefined;
   months: string[];
   filters: Filters;
   open: boolean;
@@ -480,6 +485,7 @@ function DestinationRow({
             ) : null}
             <p className="max-w-[85%] flex-none truncate font-semibold">{destination.name}</p>
             <span className="theme-subtle min-w-0 truncate text-xs">{destination.country}</span>
+            {advisory ? <WarningBadge advisory={advisory} /> : null}
           </div>
           <p className="truncate text-sm">
             {datesLabel(best.fare)}
@@ -513,6 +519,11 @@ function DestinationRow({
 
       {open ? (
         <div className="px-3.5 pb-4 pt-1.5 sm:px-4">
+          {advisory ? (
+            <div className="mb-3">
+              <AdvisoryNote advisory={advisory} />
+            </div>
+          ) : null}
           <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
             <div className="min-w-0">
               <p className="theme-muted mb-2 text-xs font-semibold uppercase tracking-wide">By departure month</p>
@@ -554,12 +565,46 @@ function DestinationRow({
   );
 }
 
+/** Full warnings in red, warnings for parts of the country in the quieter amber. */
+function WarningBadge({ advisory }: { advisory: TravelAdvisory }) {
+  const full = advisory.severity === 4;
+  const color = full ? "var(--danger)" : "var(--warning)";
+  return (
+    <span
+      className="flex-none whitespace-nowrap rounded-full px-2 py-px text-[11px] font-semibold"
+      style={{ color, background: `color-mix(in srgb, ${color} 14%, transparent)` }}
+    >
+      {full ? "Travel warning" : "Partial warning"}
+    </span>
+  );
+}
+
+function AdvisoryNote({ advisory }: { advisory: TravelAdvisory }) {
+  const full = advisory.severity === 4;
+  return (
+    <p className="text-xs">
+      <span className="font-semibold" style={{ color: full ? "var(--danger)" : "var(--warning)" }}>
+        {full ? "Travel warning" : "Travel warning for parts of the country"}
+      </span>{" "}
+      <span className="theme-subtle">by the Auswärtiges Amt.</span>{" "}
+      <Link
+        href="/travel"
+        className="font-semibold text-[color:var(--accent)] underline-offset-2 hover:underline"
+      >
+        Compare advisories
+      </Link>
+    </p>
+  );
+}
+
 function PlacePopup({
   row,
+  advisory,
   onClose,
   onShowMonths,
 }: {
   row: Row;
+  advisory: TravelAdvisory | undefined;
   onClose: () => void;
   onShowMonths: () => void;
 }) {
@@ -581,6 +626,11 @@ function PlacePopup({
           ×
         </button>
       </div>
+      {advisory ? (
+        <div className="mb-2">
+          <AdvisoryNote advisory={advisory} />
+        </div>
+      ) : null}
       <FareCard destination={destination} month={best.month} fare={best.fare} highlighted={false} />
       <div className="mt-2 flex items-center justify-between gap-2 text-xs">
         <span className="theme-subtle">
@@ -612,11 +662,24 @@ export function FlightExplorer() {
   const [query, setQuery] = useState("");
   const [maxPrice, setMaxPrice] = useState<number | null>(null);
   const [sort, setSort] = useState<SortKey>("deal");
+  const [hideWarnings, setHideWarnings] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [view, setView] = useState<View>("list");
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [openCode, setOpenCode] = useState<string | null>(null);
   const [visible, setVisible] = useState(PAGE_SIZE);
+
+  const travel = useTravelAdvisories();
+  // Germany's advisories by country, warnings only; null while unknown.
+  const warnings = useMemo(() => {
+    if (!travel.data?.sources.some((source) => source.id === "de" && source.ok)) return null;
+    const map = new Map<string, TravelAdvisory>();
+    for (const { iso2, advisories } of travel.data.countries) {
+      if (advisories.de && advisories.de.severity >= 3) map.set(iso2, advisories.de);
+    }
+    return map;
+  }, [travel.data]);
+  const warningsFailed = !warnings && !travel.isLoading;
 
   const presetCounts = useMemo(
     () =>
@@ -631,13 +694,14 @@ export function FlightExplorer() {
   // Everything but the price limit, so each limit can show how many destinations it leaves.
   const matching = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return allRows;
-    return allRows.filter(({ destination }) =>
-      [destination.name, destination.country, destination.code].some((value) =>
+    return allRows.filter(({ destination }) => {
+      if (hideWarnings && warnings?.get(destination.countryCode)?.severity === 4) return false;
+      if (!needle) return true;
+      return [destination.name, destination.country, destination.code].some((value) =>
         value.toLowerCase().includes(needle),
-      ),
-    );
-  }, [allRows, query]);
+      );
+    });
+  }, [allRows, query, hideWarnings, warnings]);
 
   const rows = useMemo(() => {
     const filtered = matching.filter((row) => maxPrice === null || row.best.fare.price <= maxPrice);
@@ -659,11 +723,12 @@ export function FlightExplorer() {
                 name: destination.name,
                 price: best.fare.price,
                 coordinates: destination.coordinates,
+                warning: warnings?.get(destination.countryCode)?.severity === 4,
               },
             ]
           : [],
       ),
-    [rows],
+    [rows, warnings],
   );
   const selectPlace = useCallback((code: string | null) => setSelectedCode(code), []);
 
@@ -705,7 +770,7 @@ export function FlightExplorer() {
   const selectedRow = rows.find((row) => row.destination.code === selectedCode);
   const stayRoutes = snapshot.stayRoutes;
   const trackedSince = data.history?.days[0] ? `${dayLabel(data.history.days[0])} ${data.history.days[0].slice(0, 4)}` : "the first crawl";
-  const moreCount = [trip !== "roundTrip", region !== "All", stay !== null, slow].filter(Boolean).length;
+  const moreCount = [trip !== "roundTrip", region !== "All", stay !== null, slow, hideWarnings].filter(Boolean).length;
   const fieldClass =
     "theme-panel theme-text min-w-0 rounded-full px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)] disabled:opacity-50";
 
@@ -750,6 +815,7 @@ export function FlightExplorer() {
 
   function searchEverything() {
     setFilters(DEFAULT_FILTERS);
+    setHideWarnings(false);
     setMaxPrice(null);
     setSort("price");
     setVisible(PAGE_SIZE);
@@ -887,6 +953,21 @@ export function FlightExplorer() {
             />
             Show very slow connections
           </label>
+          <label
+            className={`col-span-2 flex items-center gap-2 px-1 py-1.5 text-sm ${warnings ? "" : "theme-subtle"}`}
+          >
+            <input
+              type="checkbox"
+              checked={hideWarnings}
+              disabled={!warnings}
+              onChange={(event) => {
+                setHideWarnings(event.target.checked);
+                setVisible(PAGE_SIZE);
+              }}
+              className="h-4 w-4 accent-[color:var(--accent)]"
+            />
+            Hide countries with a travel warning
+          </label>
         </div>
       ) : null}
 
@@ -918,6 +999,12 @@ export function FlightExplorer() {
         </div>
       </div>
 
+      {warningsFailed ? (
+        <p className="text-xs text-[color:var(--danger)]">
+          Travel warnings could not be loaded, so destinations are not marked right now.
+        </p>
+      ) : null}
+
       {rows.length === 0 ? (
         <div className="theme-surface rounded-2xl p-5">
           <p className="theme-muted text-sm">No destinations match these filters.</p>
@@ -940,6 +1027,7 @@ export function FlightExplorer() {
               selectedRow ? (
                 <PlacePopup
                   row={selectedRow}
+                  advisory={warnings?.get(selectedRow.destination.countryCode)}
                   onClose={() => setSelectedCode(null)}
                   onShowMonths={() => showInList(selectedRow.destination.code)}
                 />
@@ -953,6 +1041,7 @@ export function FlightExplorer() {
             <DestinationRow
               key={row.destination.code}
               row={row}
+              advisory={warnings?.get(row.destination.countryCode)}
               months={months}
               filters={filters}
               open={openCode === row.destination.code}

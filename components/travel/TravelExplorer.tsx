@@ -11,6 +11,7 @@ import {
   formatChangeDate,
 } from "@/components/travel/TravelChanges";
 import { TravelMap } from "@/components/travel/TravelMap";
+import { useTravelAdvisories } from "@/components/travel/useTravelAdvisories";
 import {
   LEGENDS,
   SOURCE_LABELS,
@@ -21,23 +22,10 @@ import {
   severitySpread,
 } from "@/lib/travel-meta";
 import type {
-  ApiError,
-  TravelAdvisoryData,
   TravelChange,
   TravelCountry,
   TravelSourceId,
 } from "@/types";
-
-async function fetchTravel(): Promise<TravelAdvisoryData> {
-  // Revalidate instead of trusting the browser cache: the route sends max-age=3600, which
-  // otherwise keeps serving an outdated payload (e.g. without a newly added source).
-  const response = await fetch("/api/travel", { cache: "no-cache" });
-  const body = (await response.json()) as TravelAdvisoryData | ApiError;
-  if (!response.ok || "error" in body) {
-    throw new Error("error" in body ? body.error : "Unable to load travel advisories");
-  }
-  return body;
-}
 
 function formatDate(value?: string) {
   if (!value) return null;
@@ -128,12 +116,7 @@ function CountryPopup({
 }
 
 export function TravelExplorer() {
-  const { data, isLoading, error } = useQuery({
-    queryKey: ["travel"],
-    queryFn: fetchTravel,
-    staleTime: 60 * 60 * 1000,
-    refetchInterval: false,
-  });
+  const { data, isLoading, error } = useTravelAdvisories();
 
   const [view, setView] = useState<TravelSourceId>("de");
   const [selected, setSelected] = useState<string | null>(null);

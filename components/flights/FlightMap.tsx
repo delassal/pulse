@@ -10,6 +10,8 @@ export interface FlightMapPlace {
   name: string;
   price: number;
   coordinates: [number, number];
+  /** In a country with a full travel warning. */
+  warning: boolean;
 }
 
 interface FlightMapProps {
@@ -35,6 +37,11 @@ const CONTROLS_WIDTH = 48;
 const CONTROLS_HEIGHT = 124;
 /** Map width from which labels also name the place. */
 const NAMED_LABELS_FROM = 560;
+
+/** Extra label width for the warning sign. */
+const SIGN_WIDTH = 13;
+/** Triangle around the origin: shape marks a warning, colour stays the price. */
+const WARNING_SIGN = "M0 -6 L6 4.5 L-6 4.5 Z";
 
 type Placed = FlightMapPlace & MapPoint;
 
@@ -132,7 +139,7 @@ export function FlightMap({ places, formatPrice, selected, onSelect, popup }: Fl
     );
     for (const place of candidates) {
       const text = named ? `${place.name} ${formatPrice(place.price)}` : formatPrice(place.price);
-      const labelWidth = text.length * 6.3 + 14;
+      const labelWidth = text.length * 6.3 + 14 + (place.warning ? SIGN_WIDTH : 0);
       const x = (place.x * transform.k + transform.x) * unit;
       const y = (place.y * transform.k + transform.y) * unit;
       const box = {
@@ -215,7 +222,9 @@ export function FlightMap({ places, formatPrice, selected, onSelect, popup }: Fl
                         if (!wasDragged()) onSelect(place.code);
                       }}
                     >
-                      <title>{`${place.name}: ${formatPrice(place.price)}`}</title>
+                      <title>
+                        {`${place.name}: ${formatPrice(place.price)}${place.warning ? ", travel warning" : ""}`}
+                      </title>
                       {label ? (
                         <>
                           <rect
@@ -228,7 +237,15 @@ export function FlightMap({ places, formatPrice, selected, onSelect, popup }: Fl
                             stroke={color}
                             strokeWidth={1.5}
                           />
+                          {place.warning ? (
+                            <path
+                              d={WARNING_SIGN}
+                              transform={`translate(${-label.width / 2 + 13} 0.5) scale(0.8)`}
+                              fill="var(--danger)"
+                            />
+                          ) : null}
                           <text
+                            x={place.warning ? SIGN_WIDTH / 2 : 0}
                             textAnchor="middle"
                             dominantBaseline="central"
                             fontSize={11}
@@ -241,12 +258,21 @@ export function FlightMap({ places, formatPrice, selected, onSelect, popup }: Fl
                       ) : (
                         <>
                           <circle r={TOUCH_RADIUS} fill="transparent" />
-                          <circle
-                            r={DOT_RADIUS}
-                            fill={color}
-                            stroke="var(--surface-strong)"
-                            strokeWidth={1}
-                          />
+                          {place.warning ? (
+                            <path
+                              d={WARNING_SIGN}
+                              fill={color}
+                              stroke="var(--surface-strong)"
+                              strokeWidth={1}
+                            />
+                          ) : (
+                            <circle
+                              r={DOT_RADIUS}
+                              fill={color}
+                              stroke="var(--surface-strong)"
+                              strokeWidth={1}
+                            />
+                          )}
                         </>
                       )}
                     </g>
@@ -278,6 +304,14 @@ export function FlightMap({ places, formatPrice, selected, onSelect, popup }: Fl
           <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-[color:var(--map-home)]" />
           Munich
         </span>
+        {placed.some((place) => place.warning) ? (
+          <span className="flex items-center gap-1.5">
+            <svg aria-hidden viewBox="-7 -7 14 13" className="h-3 w-3">
+              <path d={WARNING_SIGN} fill="currentColor" />
+            </svg>
+            travel warning
+          </span>
+        ) : null}
       </div>
 
       {selectedPlace && popup && width > 0 ? (
