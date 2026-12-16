@@ -118,8 +118,8 @@ export function mergeRegionHistory(
   );
 
   const seriesEndDate = new Date().toISOString().slice(0, 10);
-  const start = new Date(`${DISPLAY_START_DATE}T00:00:00`);
-  const end = new Date(`${seriesEndDate}T00:00:00`);
+  const start = new Date(`${DISPLAY_START_DATE}T00:00:00Z`);
+  const end = new Date(`${seriesEndDate}T00:00:00Z`);
 
   let lastInflation: number | undefined;
   let lastPolicyRate: number | undefined;

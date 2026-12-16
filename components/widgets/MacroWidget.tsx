@@ -114,31 +114,25 @@ function getChangeColor(change: number) {
       : "theme-muted";
 }
 
-function shiftOneYear(dateIso: string) {
-  const date = new Date(`${dateIso}T00:00:00`);
-  date.setUTCFullYear(date.getUTCFullYear() - 1);
-  return date.toISOString().slice(0, 10);
-}
-
+/**
+ * Change against the same month a year earlier. Starts from the month of the latest actual
+ * reading, since the merged history carries the last value forward to the current month.
+ */
 function getYearOverYearChange(
   points: { date: string; inflation: number; policyRate: number }[],
   key: "inflation" | "policyRate",
+  latestDate: string | null,
 ) {
-  const latest = points[points.length - 1];
-
-  if (!latest) {
+  if (!latestDate) {
     return null;
   }
 
-  const targetDate = shiftOneYear(latest.date);
-  const pointByDate = new Map(points.map((point) => [point.date, point]));
-  const priorYear = pointByDate.get(targetDate);
+  const year = Number(latestDate.slice(0, 4));
+  const month = latestDate.slice(5, 7);
+  const latest = points.find((point) => point.date === `${year}-${month}-01`);
+  const priorYear = points.find((point) => point.date === `${year - 1}-${month}-01`);
 
-  if (!priorYear) {
-    return null;
-  }
-
-  return latest[key] - priorYear[key];
+  return latest && priorYear ? latest[key] - priorYear[key] : null;
 }
 
 function formatYearTick(value: string) {
@@ -447,10 +441,12 @@ function MarketCard({ indicator, range }: { indicator: MacroIndicator; range: Ma
 }
 
 function RegionPanel({ region }: { region: MacroRegionContext }) {
-  const inflationYoyChange = getYearOverYearChange(region.history, "inflation");
-  const rateYoyChange = getYearOverYearChange(region.history, "policyRate");
-  const inflationFreshness = getFreshness(latestHistoryDate(region.inflation.history));
-  const rateFreshness = getFreshness(latestHistoryDate(region.policyRate.history));
+  const inflationDate = latestHistoryDate(region.inflation.history);
+  const rateDate = latestHistoryDate(region.policyRate.history);
+  const inflationYoyChange = getYearOverYearChange(region.history, "inflation", inflationDate);
+  const rateYoyChange = getYearOverYearChange(region.history, "policyRate", rateDate);
+  const inflationFreshness = getFreshness(inflationDate);
+  const rateFreshness = getFreshness(rateDate);
   const inflationChange = inflationYoyChange ?? region.inflation.change ?? 0;
   const rateChange = rateYoyChange ?? region.policyRate.change ?? 0;
   const inflationBasis: ChangeBasis = inflationYoyChange !== null ? "year" : "previous";
