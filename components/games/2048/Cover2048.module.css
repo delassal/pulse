@@ -1,0 +1,68 @@
+.cells { fill: rgb(148 163 184 / 0.07); }
+.far { opacity: 0.32; }
+.front { filter: blur(3px); opacity: 0.8; }
+
+.title {
+  transform: rotate(var(--angle));
+  transition: transform 450ms cubic-bezier(0.3, 1.6, 0.5, 1) var(--delay);
+}
+
+/* The two halves of a pair meet, then the merged tile pops up in their place. */
+.left,
+.right {
+  transition:
+    transform 260ms cubic-bezier(0.5, 0, 0.8, 0.6) var(--delay),
+    opacity 60ms linear calc(var(--delay) + 250ms);
+}
+
+.left { transform: translateX(calc(var(--apart) * -1)); }
+.right { transform: translateX(var(--apart)); }
+
+.merged {
+  opacity: 0;
+  transform: scale(0.7);
+  transition:
+    transform 320ms cubic-bezier(0.3, 2.2, 0.5, 1) calc(var(--delay) + 240ms),
+    opacity 60ms linear calc(var(--delay) + 240ms);
+}
+
+[data-active] .title,
+a:hover .title,
+a:focus-visible .title {
+  transform: none;
+  animation: hop 620ms ease-out var(--delay);
+}
+
+[data-active] .left,
+[data-active] .right,
+a:hover .left,
+a:hover .right,
+a:focus-visible .left,
+a:focus-visible .right {
+  transform: none;
+  opacity: 0;
+}
+
+[data-active] .merged,
+a:hover .merged,
+a:focus-visible .merged {
+  transform: none;
+  opacity: 1;
+}
+
+@keyframes hop {
+  0% { transform: rotate(var(--angle)); }
+  40% { transform: translateY(-13px) rotate(calc(var(--angle) * -0.4)); }
+  75% { transform: translateY(2px); }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title,
+  .left,
+  .right,
+  .merged {
+    animation: none !important;
+    transition: none !important;
+  }
+}

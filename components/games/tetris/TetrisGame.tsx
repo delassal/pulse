@@ -1,30 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { readBestScore, saveBestScore } from "@/components/games/best-score";
+import { useRef, type PointerEvent } from "react";
 import { drawBoard, drawPieces } from "@/components/games/tetris/draw";
 import { Game } from "@/components/games/tetris/engine";
 import styles from "@/components/games/tetris/TetrisGame.module.css";
 import { GameBoard, GameKeys, GamePage, GameStats } from "@/components/games/GameUi";
-import type { GameState } from "@/components/games/types";
+import { useGame } from "@/components/games/useGame";
 
 type Action = "left" | "right" | "soft" | "rotate" | "rotateBack" | "drop" | "hold";
-
-interface Controls {
-  press: (action: Action) => void;
-  release: (action: Action) => void;
-  resume: () => void;
-  togglePause: () => void;
-}
-
-interface Status {
-  state: GameState;
-  score: number;
-  best: number;
-  level: number;
-  lines: number;
-  isNewBest: boolean;
-}
+type Actions = Record<Action, { down: () => void; up?: () => void }>;
 
 const REPEAT_DELAY = 160; // ms until a held left/right repeats
 const REPEAT_RATE = 40;
@@ -62,31 +46,19 @@ const TOUCH_BUTTONS: Array<{ action: Action; label: string; path: string }> = [
   { action: "rotate", label: "Rotate", path: "M19 12a7 7 0 1 1-2-5l2 2M19 4v5h-5" },
 ];
 
-const keyName = (event: KeyboardEvent) =>
-  event.key.length === 1 ? event.key.toLowerCase() : event.key;
-
 export function TetrisGame() {
   const boardRef = useRef<HTMLCanvasElement>(null);
   const nextRef = useRef<HTMLCanvasElement>(null);
   const holdRef = useRef<HTMLCanvasElement>(null);
-  const controlsRef = useRef<Controls | null>(null);
-  const [status, setStatus] = useState<Status>({
-    state: "ready",
-    score: 0,
-    best: 0,
-    level: 1,
-    lines: 0,
-    isNewBest: false,
-  });
+  const actionsRef = useRef<Actions | null>(null);
 
-  useEffect(() => {
+  const { status, resume, togglePause } = useGame("tetris", { level: 1, lines: 0 }, () => {
     const board = boardRef.current;
     const next = nextRef.current;
     const hold = holdRef.current;
-    if (!board || !next || !hold) return;
+    if (!board || !next || !hold) return null;
 
     const game = new Game();
-    let previousBest = readBestScore("tetris");
 
     // The direction pressed last is at the end and wins.
     let directions: number[] = [];
@@ -110,7 +82,7 @@ export function TetrisGame() {
       }
     };
 
-    const actions: Record<Action, { down: () => void; up?: () => void }> = {
+    const actions: Actions = {
       left: { down: () => pressDirection(-1), up: () => releaseDirection(-1) },
       right: { down: () => pressDirection(1), up: () => releaseDirection(1) },
       soft: {
@@ -127,123 +99,45 @@ export function TetrisGame() {
       hold: { down: () => game.hold() },
     };
 
-    const controls: Controls = {
-      press: (action) => {
-        if (game.state === "playing") actions[action].down();
+    actionsRef.current = actions;
+
+    return {
+      game,
+      frame: (dt) => {
+        if (game.state === "playing") repeatDirection(dt);
+        game.update(dt);
+        drawBoard(board, game);
+        drawPieces(next, game.queue.slice(0, 3));
+        drawPieces(hold, [game.held], !game.canHold);
       },
-      release: (action) => actions[action].up?.(),
-      resume: () => {
-        if (game.state === "paused") {
-          game.togglePause();
-        } else if (game.state !== "playing") {
-          previousBest = readBestScore("tetris");
-          game.start();
-        }
+      figures: () => ({ level: game.level, lines: game.lines }),
+      onKeyDown: (key, event) => {
+        const action = KEYS[key];
+        if (!action || game.state !== "playing") return false;
+        if (!event.repeat) actions[action].down();
+        return true;
       },
-      togglePause: () => game.togglePause(),
+      onKeyUp: (key) => {
+        const action = KEYS[key];
+        if (action) actions[action].up?.();
+      },
+      onStop: () => {
+        directions = [];
+        game.softDrop = false;
+      },
     };
-    controlsRef.current = controls;
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      const key = keyName(event);
-
-      if (key === "p" || key === "Escape") {
-        if (!event.repeat) controls.togglePause();
-        return;
-      }
-      if (key === "Enter" && game.state !== "playing") {
-        // A focused link or button handles Enter itself.
-        if (event.target instanceof Element && event.target.closest("a, button")) return;
-        event.preventDefault();
-        if (!event.repeat) controls.resume();
-        return;
-      }
-      const action = KEYS[key];
-      if (!action || game.state !== "playing") return;
-      event.preventDefault();
-      if (!event.repeat) controls.press(action);
-    };
-    const onKeyUp = (event: KeyboardEvent) => {
-      const action = KEYS[keyName(event)];
-      if (action) controls.release(action);
-    };
-    const pauseIfPlaying = () => {
-      if (game.state === "playing") game.togglePause();
-    };
-    const onVisibilityChange = () => {
-      if (document.hidden) pauseIfPlaying();
-    };
-    const keepScore = () => saveBestScore("tetris", game.score);
-
-    let shownState: GameState | null = null;
-    let frameId = 0;
-    let last = performance.now();
-    const frame = (now: number) => {
-      const dt = Math.min(now - last, 100);
-      last = now;
-      if (game.state === "playing") repeatDirection(dt);
-      game.update(dt);
-
-      if (game.state !== shownState) {
-        shownState = game.state;
-        if (shownState !== "playing") {
-          directions = [];
-          game.softDrop = false;
-          keepScore();
-        }
-      }
-
-      drawBoard(board, game);
-      drawPieces(next, game.queue.slice(0, 3));
-      drawPieces(hold, [game.held], !game.canHold);
-
-      const current: Status = {
-        state: game.state,
-        score: game.score,
-        best: Math.max(previousBest, game.score),
-        level: game.level,
-        lines: game.lines,
-        isNewBest: game.score > previousBest,
-      };
-      setStatus((shown) =>
-        (Object.keys(current) as Array<keyof Status>).every((key) => shown[key] === current[key])
-          ? shown
-          : current,
-      );
-      frameId = requestAnimationFrame(frame);
-    };
-    frameId = requestAnimationFrame(frame);
-
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("blur", pauseIfPlaying);
-    window.addEventListener("pagehide", keepScore);
-    document.addEventListener("visibilitychange", onVisibilityChange);
-
-    return () => {
-      keepScore();
-      controlsRef.current = null;
-      cancelAnimationFrame(frameId);
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("blur", pauseIfPlaying);
-      window.removeEventListener("pagehide", keepScore);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-    };
-  }, []);
+  });
 
   const pressTouch = (event: PointerEvent<HTMLButtonElement>, action: Action) => {
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
-    controlsRef.current?.press(action);
+    if (status.state === "playing") actionsRef.current?.[action].down();
   };
 
   return (
     <GamePage
       title="Tetris"
-      state={status.state}
-      onPause={() => controlsRef.current?.togglePause()}
+      action={{ label: "Pause", disabled: status.state !== "playing", onClick: togglePause }}
     >
       <div className={styles.game}>
         <section className={styles.hold}>
@@ -266,7 +160,7 @@ export function TetrisGame() {
           state={status.state}
           score={status.score}
           isNewBest={status.isNewBest}
-          onResume={() => controlsRef.current?.resume()}
+          onResume={resume}
         />
 
         <section className={styles.next}>
@@ -284,8 +178,8 @@ export function TetrisGame() {
               aria-label={label}
               data-primary={action === "rotate" || undefined}
               onPointerDown={(event) => pressTouch(event, action)}
-              onPointerUp={() => controlsRef.current?.release(action)}
-              onPointerCancel={() => controlsRef.current?.release(action)}
+              onPointerUp={() => actionsRef.current?.[action].up?.()}
+              onPointerCancel={() => actionsRef.current?.[action].up?.()}
               onContextMenu={(event) => event.preventDefault()}
             >
               <svg viewBox="0 0 24 24" aria-hidden>

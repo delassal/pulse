@@ -9,7 +9,7 @@ Pulse is a mobile-first personal morning-briefing dashboard. It surfaces a quick
 - Fitness First gym occupancy (club 2405764950, München Moosach)
 - Travel advisories world map (`/travel`): Germany, US, Canada and UK side by side, with a log of level changes
 - Flights from Munich (`/flights`): cheapest cached fare to every destination for the next 12 months, crawled daily; pick a kind of trip (good deals, weekend, one week, far away), then narrow by month and maximum price, as a list or on a world map; countries with a German travel warning are marked
-- Games (`/games/tetris`, `/games/snake`): small browser games, linked from the bottom of the dashboard
+- Games (`/games/tetris`, `/games/snake`, `/games/2048`, `/games/breakout`): small browser games, with an AI that can take over 2048, linked from the bottom of the dashboard
 
 Built with:
 
@@ -57,8 +57,7 @@ app/
 		weather/route.ts
 	dashboard/page.tsx
 	flights/page.tsx
-	games/snake/page.tsx
-	games/tetris/page.tsx
+	games/                        one page per game: 2048, breakout, snake, tetris
 	travel/page.tsx
 	globals.css
 	layout.tsx
@@ -67,7 +66,7 @@ app/
 
 components/
 	flights/                      FlightExplorer, FlightMap
-	games/                        Tetris, Snake and the parts they share (page frame, cover, best score)
+	games/                        one folder per game, plus the parts they share (page, loop, cover, best score)
 	map/                          world geometry, zoom and pan shared by both maps
 	theme/                        ThemeProvider
 	travel/                       TravelExplorer, TravelMap, TravelChanges, Swatch

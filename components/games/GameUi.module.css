@@ -1,4 +1,7 @@
-/* The grid areas "field", "stats" and "keys" and the size variables come from each game. */
+/*
+ * .layout arranges "stats", "field" and "keys" for most games; a game with its own grid (Tetris)
+ * defines these areas, --board-h and --board-ratio itself.
+ */
 .page {
   display: flex;
   flex-direction: column;
@@ -14,6 +17,21 @@
   justify-content: space-between;
   gap: 16px;
 }
+
+.layout {
+  --board-h: clamp(
+    280px,
+    min(calc(100dvh - 136px), calc((100vw - 404px) / var(--board-ratio))),
+    var(--board-max)
+  );
+  --key-width: 72px;
+  display: grid;
+  grid-template: "stats field keys" auto / 130px auto 130px;
+  gap: 24px 28px;
+  justify-content: center;
+}
+
+.hint { display: none; }
 
 .label {
   font-size: 0.75rem;
@@ -54,7 +72,7 @@
   position: relative;
   height: var(--board-h);
   aspect-ratio: var(--board-ratio);
-  background: var(--game-well);
+  background: var(--board-background, var(--game-well));
   border-radius: 8px;
   box-shadow: var(--shadow);
   overflow: hidden;
@@ -66,7 +84,7 @@
   height: 100%;
 }
 
-/* The board is dark in both themes, so its text colours are fixed. */
+/* Boards are dark in both themes unless a game sets --board-*, so the text colours are fixed. */
 .overlay {
   position: absolute;
   inset: 0;
@@ -77,8 +95,8 @@
   gap: 16px;
   padding: 16px;
   text-align: center;
-  color: #e5eef8;
-  background: rgb(8 15 27 / 0.82);
+  color: var(--board-overlay-text, #e5eef8);
+  background: var(--board-overlay, rgb(8 15 27 / 0.82));
 }
 
 .overlayTitle {
@@ -109,8 +127,33 @@
 @media (max-width: 720px), (pointer: coarse) {
   .page { gap: 10px; }
 
+  .layout {
+    --board-h: clamp(
+      240px,
+      min(calc(100dvh - 150px), calc((100vw - 32px) / var(--board-ratio))),
+      640px
+    );
+    grid-template:
+      "stats" auto
+      "field" auto
+      "hint" 1fr
+      / auto;
+    gap: 12px;
+    min-height: calc(100dvh - 70px);
+    touch-action: none;
+  }
+
+  .hint {
+    grid-area: hint;
+    display: block;
+    align-self: center;
+    text-align: center;
+    font-size: 0.875rem;
+    color: var(--subtle);
+  }
+
   .stats {
-    grid-template-columns: repeat(var(--stats-cols, 2), 1fr);
+    grid-template-columns: repeat(var(--stats-cols, var(--stats-count)), 1fr);
     gap: 2px 12px;
   }
 

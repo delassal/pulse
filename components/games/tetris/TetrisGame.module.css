@@ -1,6 +1,7 @@
 .game {
   --board-h: clamp(320px, calc(100dvh - 136px), 760px);
   --board-ratio: 1 / 2;
+  --stats-cols: 2;
   display: grid;
   grid-template:
     "hold  field next" 122px

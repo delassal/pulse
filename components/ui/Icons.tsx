@@ -247,3 +247,25 @@ export function SnakeIcon(props: SVGProps<SVGSVGElement>) {
     </svg>
   );
 }
+
+export function MergeIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...baseProps(props)}>
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.6" />
+      <rect x="13.5" y="13.5" width="7" height="7" rx="1.6" />
+      <path d="M14 7h2.5a1 1 0 0 1 1 1v2.5" />
+      <path d="M10 17H7.5a1 1 0 0 1-1-1v-2.5" />
+    </svg>
+  );
+}
+
+export function BreakoutIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...baseProps(props)}>
+      <path d="M4 4.5h6v4H4z" />
+      <path d="M14 4.5h6v4h-6z" />
+      <circle cx="13.5" cy="13.5" r="1.5" />
+      <path d="M7 19.5h8" />
+    </svg>
+  );
+}

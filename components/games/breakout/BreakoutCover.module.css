@@ -1,0 +1,56 @@
+.wall { opacity: 0.22; }
+.front { filter: blur(3px); opacity: 0.8; }
+
+/* Follows the pointer instead of moving against it. */
+.paddle {
+  transform: translateX(calc(var(--look-x) * 165px));
+  transition: transform 260ms ease-out;
+}
+
+/* The ball needs 440 ms from the paddle up to the word. */
+[data-active] .ball,
+a:hover .ball,
+a:focus-visible .ball {
+  animation: bounce 440ms linear infinite alternate;
+}
+
+[data-active] .word,
+a:hover .word,
+a:focus-visible .word {
+  animation: knock 880ms ease-out 440ms infinite;
+}
+
+.loose {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 350ms ease-out,
+    opacity 350ms ease-out;
+}
+
+[data-active] .loose,
+a:hover .loose,
+a:focus-visible .loose {
+  transform: translate(var(--x), var(--y)) rotate(var(--angle));
+  opacity: 0.55;
+  transition:
+    transform 700ms cubic-bezier(0.4, 0, 0.9, 0.7) 440ms,
+    opacity 700ms ease-in 440ms;
+}
+
+@keyframes bounce {
+  to { transform: translateY(-55px); }
+}
+
+@keyframes knock {
+  0% { transform: none; }
+  8% { transform: translateY(-3px); }
+  30%, 100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paddle { transform: none; transition: none; }
+  .ball,
+  .word { animation: none !important; }
+  .loose { transition: none !important; }
+}

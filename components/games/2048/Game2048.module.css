@@ -1,0 +1,6 @@
+/* The only board with light colours of its own; its tiles are in tile-colors.ts. */
+:global(html[data-theme="light"]) .board {
+  --board-background: #b3c1d4;
+  --board-overlay: rgb(240 245 251 / 0.82);
+  --board-overlay-text: var(--foreground);
+}

@@ -1,0 +1,53 @@
+/* Shares the column beside the board with the key help, which sits at its bottom. */
+.controls {
+  grid-area: keys;
+  align-self: start;
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+}
+
+.toggle {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  background: var(--accent);
+  color: var(--background);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.toggle:hover { background: var(--accent-strong); }
+
+.toggle[aria-pressed="true"] {
+  background: var(--foreground);
+}
+
+.depth {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+/* Phones and narrow windows: in the space below the board, above the swipe hint */
+@media (max-width: 720px), (pointer: coarse) {
+  .controls {
+    grid-area: hint;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 8px 16px;
+    width: 100%;
+    max-width: 640px;
+    justify-self: center;
+  }
+
+  .depth {
+    grid-auto-flow: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .note { grid-column: 1 / -1; }
+}

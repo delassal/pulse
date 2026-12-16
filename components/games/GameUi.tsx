@@ -1,21 +1,19 @@
 import Link from "next/link";
-import type { ReactNode, RefObject } from "react";
+import type { CSSProperties, HTMLAttributes, ReactNode, RefObject } from "react";
 import styles from "@/components/games/GameUi.module.css";
 import type { GameState } from "@/components/games/types";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export const formatScore = (value: number) => value.toLocaleString("de-DE");
 
-/** Page frame with the way back, title and pause button above the game. */
+/** Page frame with the way back, the title and one button above the game. */
 export function GamePage({
   title,
-  state,
-  onPause,
+  action,
   children,
 }: {
   title: string;
-  state: GameState;
-  onPause: () => void;
+  action: { label: string; disabled: boolean; onClick: () => void };
   children: ReactNode;
 }) {
   return (
@@ -30,14 +28,14 @@ export function GamePage({
         <div className="flex items-center gap-3">
           <button
             type="button"
-            disabled={state !== "playing"}
+            disabled={action.disabled}
             onClick={(event) => {
               event.currentTarget.blur(); // otherwise the space bar would trigger the button
-              onPause();
+              action.onClick();
             }}
             className="theme-toggle theme-text rounded-full px-4 py-2 text-xs font-semibold tracking-wide enabled:cursor-pointer disabled:opacity-45"
           >
-            Pause
+            {action.label}
           </button>
           <div className="hidden sm:block">
             <ThemeToggle />
@@ -69,6 +67,7 @@ export function GameBoard({
     playing: null,
     ready: { title, button: "Play" },
     paused: { title: "Paused", button: "Resume" },
+    won: { title: "You did it!", button: "Keep going" },
     over: { title: "Game over", button: "Play again" },
   }[state];
 
@@ -92,13 +91,50 @@ export function GameBoard({
   );
 }
 
-export function GameStats({ items }: { items: Array<[label: string, value: number]> }) {
+/**
+ * Board between figures and key help. On phones the figures go on top, and the space below
+ * the board belongs to the game too, so that it can be steered from there.
+ */
+export function GameLayout({
+  ratio = 1,
+  maxHeight,
+  hint,
+  className = "",
+  children,
+  ...handlers
+}: {
+  /** Width of the board divided by its height. */
+  ratio?: number;
+  /** Height limit of the board on large screens, in px. */
+  maxHeight: number;
+  /** How to play by touch. */
+  hint: string;
+  /** For a game with other board colours, see --board-* in the stylesheet. */
+  className?: string;
+  children: ReactNode;
+} & Pick<
+  HTMLAttributes<HTMLDivElement>,
+  "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel" | "onPointerLeave"
+>) {
   return (
-    <dl className={styles.stats}>
+    <div
+      className={`${styles.layout} ${className}`}
+      style={{ "--board-ratio": ratio, "--board-max": `${maxHeight}px` } as CSSProperties}
+      {...handlers}
+    >
+      {children}
+      <p className={styles.hint}>{hint}</p>
+    </div>
+  );
+}
+
+export function GameStats({ items }: { items: Array<[label: string, value: number | string]> }) {
+  return (
+    <dl className={styles.stats} style={{ "--stats-count": items.length } as CSSProperties}>
       {items.map(([label, value]) => (
         <div key={label}>
           <dt className={styles.label}>{label}</dt>
-          <dd>{formatScore(value)}</dd>
+          <dd>{typeof value === "number" ? formatScore(value) : value}</dd>
         </div>
       ))}
     </dl>

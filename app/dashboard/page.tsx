@@ -6,13 +6,17 @@ import { PoolWidget } from "@/components/widgets/PoolWidget";
 import { TravelWidget } from "@/components/widgets/TravelWidget";
 import { FlightsWidget } from "@/components/widgets/FlightsWidget";
 import { GameWidget } from "@/components/widgets/GameWidget";
+import { Cover2048 } from "@/components/games/2048/Cover2048";
+import { BreakoutCover } from "@/components/games/breakout/BreakoutCover";
 import { SnakeCover } from "@/components/games/snake/SnakeCover";
 import { TetrisCover } from "@/components/games/tetris/TetrisCover";
 import { DailyBriefingWidget } from "@/components/widgets/DailyBriefingWidget";
 import {
+  BreakoutIcon,
   FinancialsIcon,
   GamesIcon,
   MacroIcon,
+  MergeIcon,
   PersonalIcon,
   SnakeIcon,
   TetrisIcon,
@@ -119,6 +123,12 @@ export default function DashboardPage() {
             </GameWidget>
             <GameWidget game="snake" title="Snake" icon={<SnakeIcon className="h-5 w-5" />}>
               <SnakeCover />
+            </GameWidget>
+            <GameWidget game="2048" title="2048" icon={<MergeIcon className="h-5 w-5" />}>
+              <Cover2048 />
+            </GameWidget>
+            <GameWidget game="breakout" title="Breakout" icon={<BreakoutIcon className="h-5 w-5" />}>
+              <BreakoutCover />
             </GameWidget>
           </div>
         </section>
