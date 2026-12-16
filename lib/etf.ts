@@ -7,7 +7,9 @@ export interface EtfConfig {
   name: string;
   currency: string;
   displayName: string;
-  region: "us" | "europe" | "asia";
+  region: "us" | "europe" | "asia" | "world";
+  /** Spans the full dashboard row, below the other ETFs instead of beside them. */
+  wide?: boolean;
 }
 
 export const ETF_CONFIGS: EtfConfig[] = [
@@ -34,6 +36,15 @@ export const ETF_CONFIGS: EtfConfig[] = [
     currency: "USD",
     displayName: "Emerging Markets (ETF)",
     region: "asia",
+  },
+  {
+    isin: "IE00BK5BQT80",
+    symbol: "VWCE.DE",
+    name: "Vanguard FTSE All-World UCITS ETF USD (Acc)",
+    currency: "EUR",
+    displayName: "FTSE All-World (ETF)",
+    region: "world",
+    wide: true,
   },
 ];
 

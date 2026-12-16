@@ -3,7 +3,7 @@
 Pulse is a mobile-first personal morning-briefing dashboard MVP. It surfaces a quick daily snapshot:
 
 - Daily briefing: greeting, Munich weather, and world news headlines
-- ETF snapshot for three positions (S&P 500, STOXX 600, EM IMI)
+- ETF snapshot for four positions (S&P 500, STOXX 600, EM IMI, and FTSE All-World in its own row below)
 - Macro & markets briefing (daily market pulse + structural macro context)
 - M-Bäder pool occupancy (Munich)
 - Fitness First gym occupancy (club 2405764950, München Moosach)
@@ -102,7 +102,7 @@ See [CLAUDE.md](CLAUDE.md) for the authoritative architecture, caching, and them
 
 ## Data Sources
 
-- ETF: Yahoo Finance chart API (S&P 500 IDUS.L, STOXX 600 EXSA.DE, EM IMI EIMU.L)
+- ETF: Yahoo Finance chart API (S&P 500 IDUS.L, STOXX 600 EXSA.DE, EM IMI EIMU.L, FTSE All-World VWCE.DE)
 - Macro: FRED CSV (primary), BLS API for US CPI, CBR HTML scrape for Russia
 - Weather: Open-Meteo geocoding + forecast APIs (default city: Munich)
 - News: BBC World News RSS feed

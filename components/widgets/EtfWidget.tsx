@@ -19,6 +19,7 @@ import {
   AsiaOutlineIcon,
   EuropeOutlineIcon,
   UsOutlineIcon,
+  WorldOutlineIcon,
 } from "@/components/ui/Icons";
 import type { ApiError, EtfData } from "@/types";
 import type { EtfConfig } from "@/lib/etf";
@@ -205,6 +206,8 @@ function getRegionIcon(region: EtfConfig["region"]) {
       return <EuropeOutlineIcon className="h-5 w-5" />;
     case "asia":
       return <AsiaOutlineIcon className="h-5 w-5" />;
+    case "world":
+      return <WorldOutlineIcon className="h-5 w-5" />;
   }
 }
 
@@ -215,6 +218,7 @@ interface EtfWidgetProps {
 export function EtfWidget({ etf }: EtfWidgetProps) {
   const [setChartContainerElement, chartSize] = useChartSize();
   const [selectedRange, setSelectedRange] = useState<"ytd" | "5y" | "max">("ytd");
+  const cardClassName = etf.wide ? "col-span-full" : "";
 
   const { data, isLoading, isError, error } = useQuery<EtfData, Error>({
     queryKey: ["etf", etf.isin],
@@ -234,7 +238,7 @@ export function EtfWidget({ etf }: EtfWidgetProps) {
 
   if (isLoading) {
     return (
-      <Card title={etf.displayName} subtitle={etf.name} icon={getRegionIcon(etf.region)}>
+      <Card title={etf.displayName} subtitle={etf.name} icon={getRegionIcon(etf.region)} className={cardClassName}>
         <p className="theme-muted text-sm">Loading ETF data...</p>
       </Card>
     );
@@ -242,7 +246,7 @@ export function EtfWidget({ etf }: EtfWidgetProps) {
 
   if (isError || !data) {
     return (
-      <Card title={etf.displayName} subtitle={etf.name} icon={getRegionIcon(etf.region)}>
+      <Card title={etf.displayName} subtitle={etf.name} icon={getRegionIcon(etf.region)} className={cardClassName}>
         <p className="text-sm text-[color:var(--danger)]">{error?.message ?? "Failed to load ETF data"}</p>
       </Card>
     );
@@ -303,177 +307,187 @@ export function EtfWidget({ etf }: EtfWidgetProps) {
   const referenceLineColor = "var(--muted)";
 
   return (
-    <Card title={etf.displayName} subtitle={data.name} icon={getRegionIcon(etf.region)}>
-      <div className="space-y-3">
-        <div>
-          <p className="theme-muted text-xs">As of {formatAsOf(data.asOf)}</p>
-          <div className="theme-toggle mt-2 inline-flex items-center rounded-full p-1" role="tablist">
-            {(["max", "5y", "ytd"] as const).map((range) => (
-              <button
-                key={range}
-                type="button"
-                role="tab"
-                aria-selected={selectedRange === range}
-                onClick={() => setSelectedRange(range)}
-                className={`theme-toggle-option rounded-full px-3 py-1 text-xs font-semibold tracking-wide ${
-                  selectedRange === range ? "theme-toggle-option-active" : ""
-                }`}
-              >
-                {range === "ytd" ? "YTD" : range === "5y" ? "5Y" : "Max"}
-              </button>
-            ))}
+    <Card title={etf.displayName} subtitle={data.name} icon={getRegionIcon(etf.region)} className={cardClassName}>
+      <div
+        className={
+          etf.wide
+            ? "grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-8"
+            : "space-y-3"
+        }
+      >
+        <div className="min-w-0 space-y-3">
+          <div>
+            <p className="theme-muted text-xs">As of {formatAsOf(data.asOf)}</p>
+            <div className="theme-toggle mt-2 inline-flex items-center rounded-full p-1" role="tablist">
+              {(["max", "5y", "ytd"] as const).map((range) => (
+                <button
+                  key={range}
+                  type="button"
+                  role="tab"
+                  aria-selected={selectedRange === range}
+                  onClick={() => setSelectedRange(range)}
+                  className={`theme-toggle-option rounded-full px-3 py-1 text-xs font-semibold tracking-wide ${
+                    selectedRange === range ? "theme-toggle-option-active" : ""
+                  }`}
+                >
+                  {range === "ytd" ? "YTD" : range === "5y" ? "5Y" : "Max"}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
 
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4">
-          <div className="min-w-0">
-            <p className="theme-text text-3xl font-semibold tracking-tight">
-              {formatCurrency(data.price, data.currency)}
-            </p>
-            {showDailyChange ? (
-              <p className={`text-sm font-medium ${changeColor}`}>
-                {formatPct(data.dailyChangePct)} today
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4">
+            <div className="min-w-0">
+              <p className="theme-text text-3xl font-semibold tracking-tight">
+                {formatCurrency(data.price, data.currency)}
               </p>
+              {showDailyChange ? (
+                <p className={`text-sm font-medium ${changeColor}`}>
+                  {formatPct(data.dailyChangePct)} today
+                </p>
+              ) : null}
+            </div>
+
+            <div className={`text-right ${periodChangeColor}`}>
+              <p className="theme-muted text-[11px] font-semibold uppercase tracking-[0.18em]">
+                {selectedRange === "ytd" ? "YTD" : selectedRange === "5y" ? "5Y" : "Max"}
+              </p>
+              <p className="text-2xl font-semibold leading-none">
+                {formatPct(periodChangePct)}
+              </p>
+            </div>
+          </div>
+
+          <div ref={setChartContainerElement} className={`h-32 w-full min-w-0 ${etf.wide ? "lg:h-44" : ""}`}>
+            {chartSize.width > 0 && chartSize.height > 0 ? (
+              <ComposedChart
+                width={chartSize.width}
+                height={chartSize.height}
+                data={chartHistory}
+                margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
+              >
+                <defs>
+                  <linearGradient id={`etf-fill-${etf.isin}`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="4%" stopColor={chartColor} stopOpacity={0.38} />
+                    <stop offset="70%" stopColor={chartColor} stopOpacity={0.12} />
+                    <stop offset="100%" stopColor={chartColor} stopOpacity={0.02} />
+                  </linearGradient>
+                  <filter id={`etf-line-glow-${etf.isin}`} x="-20%" y="-20%" width="140%" height="140%">
+                    <feDropShadow
+                      dx="0"
+                      dy="1"
+                      stdDeviation="1.6"
+                      floodColor={chartColor}
+                      floodOpacity="0.35"
+                    />
+                  </filter>
+                </defs>
+                <CartesianGrid stroke="var(--grid)" strokeDasharray="3 4" vertical={false} />
+                {firstHistoryPrice !== undefined ? (
+                  <ReferenceLine
+                    y={firstHistoryPrice}
+                    stroke={referenceLineColor}
+                    strokeDasharray="6 4"
+                    strokeWidth={1.5}
+                  />
+                ) : null}
+                  <YAxis
+                    hide
+                    domain={[
+                      (dataMin: number) => dataMin - Math.max(Math.abs(dataMin) * 0.01, 0.5),
+                      (dataMax: number) => dataMax + Math.max(Math.abs(dataMax) * 0.01, 0.5),
+                    ]}
+                  />
+                <XAxis
+                  dataKey="date"
+                  ticks={ticks}
+                  tickFormatter={tickFormatter}
+                  tick={{ fontSize: 10, fill: "var(--muted)" }}
+                  axisLine={false}
+                  tickLine={false}
+                  minTickGap={18}
+                  interval="preserveStartEnd"
+                />
+                <Tooltip
+                  cursor={{ stroke: "var(--grid)", strokeDasharray: "3 3" }}
+                  content={renderTooltip(data.currency)}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="price"
+                  stroke="none"
+                  fill={`url(#etf-fill-${etf.isin})`}
+                />
+                <Line
+                  type={lineType}
+                  dataKey="price"
+                  stroke={chartColor}
+                  strokeWidth={2.8}
+                  dot={false}
+                  activeDot={{ r: 4, stroke: "var(--surface-strong)", strokeWidth: 1.5 }}
+                  style={{ filter: `url(#etf-line-glow-${etf.isin})` }}
+                />
+              </ComposedChart>
             ) : null}
           </div>
-
-          <div className={`text-right ${periodChangeColor}`}>
-            <p className="theme-muted text-[11px] font-semibold uppercase tracking-[0.18em]">
-              {selectedRange === "ytd" ? "YTD" : selectedRange === "5y" ? "5Y" : "Max"}
-            </p>
-            <p className="text-2xl font-semibold leading-none">
-              {formatPct(periodChangePct)}
-            </p>
-          </div>
         </div>
 
-        <div ref={setChartContainerElement} className="h-32 w-full min-w-0">
-          {chartSize.width > 0 && chartSize.height > 0 ? (
-            <ComposedChart
-              width={chartSize.width}
-              height={chartSize.height}
-              data={chartHistory}
-              margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
-            >
-              <defs>
-                <linearGradient id={`etf-fill-${etf.isin}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="4%" stopColor={chartColor} stopOpacity={0.38} />
-                  <stop offset="70%" stopColor={chartColor} stopOpacity={0.12} />
-                  <stop offset="100%" stopColor={chartColor} stopOpacity={0.02} />
-                </linearGradient>
-                <filter id={`etf-line-glow-${etf.isin}`} x="-20%" y="-20%" width="140%" height="140%">
-                  <feDropShadow
-                    dx="0"
-                    dy="1"
-                    stdDeviation="1.6"
-                    floodColor={chartColor}
-                    floodOpacity="0.35"
-                  />
-                </filter>
-              </defs>
-              <CartesianGrid stroke="var(--grid)" strokeDasharray="3 4" vertical={false} />
-              {firstHistoryPrice !== undefined ? (
-                <ReferenceLine
-                  y={firstHistoryPrice}
-                  stroke={referenceLineColor}
-                  strokeDasharray="6 4"
-                  strokeWidth={1.5}
-                />
-              ) : null}
-                <YAxis
-                  hide
-                  domain={[
-                    (dataMin: number) => dataMin - Math.max(Math.abs(dataMin) * 0.01, 0.5),
-                    (dataMax: number) => dataMax + Math.max(Math.abs(dataMax) * 0.01, 0.5),
-                  ]}
-                />
-              <XAxis
-                dataKey="date"
-                ticks={ticks}
-                tickFormatter={tickFormatter}
-                tick={{ fontSize: 10, fill: "var(--muted)" }}
-                axisLine={false}
-                tickLine={false}
-                minTickGap={18}
-                interval="preserveStartEnd"
-              />
-              <Tooltip
-                cursor={{ stroke: "var(--grid)", strokeDasharray: "3 3" }}
-                content={renderTooltip(data.currency)}
-              />
-              <Area
-                type="monotone"
-                dataKey="price"
-                stroke="none"
-                fill={`url(#etf-fill-${etf.isin})`}
-              />
-              <Line
-                type={lineType}
-                dataKey="price"
-                stroke={chartColor}
-                strokeWidth={2.8}
-                dot={false}
-                activeDot={{ r: 4, stroke: "var(--surface-strong)", strokeWidth: 1.5 }}
-                style={{ filter: `url(#etf-line-glow-${etf.isin})` }}
-              />
-            </ComposedChart>
+        <div className="min-w-0 space-y-3">
+          {recentCloses.length > 0 ? (
+            <div>
+              <p className="theme-muted text-[11px] font-semibold uppercase tracking-[0.14em]">
+                Last closes
+              </p>
+              <table className="mt-1.5 w-full text-sm tabular-nums">
+                <tbody>
+                  {recentCloses.map((close) => {
+                    const { weekday, day } = formatCloseDay(close.date);
+                    return (
+                      <tr key={close.date}>
+                        <td className="theme-muted py-0.5 text-xs">
+                          <span className="inline-block w-8">{weekday}</span>
+                          {day}
+                        </td>
+                        <td className="theme-text py-0.5 text-right font-medium">
+                          {formatCurrency(close.price, data.currency)}
+                        </td>
+                        <td className={`w-[4.5rem] py-0.5 text-right text-xs font-semibold ${pctColor(close.changePct)}`}>
+                          {formatPct(close.changePct)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+
+          {data.yearlyPerformance.length > 0 ? (
+            <div>
+              <p
+                className="theme-muted flex items-baseline justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.14em]"
+                title="Change in price from one year-end close to the next. Distributions are not included."
+              >
+                Calendar years
+                <span className="theme-subtle font-medium normal-case tracking-normal">price return</span>
+              </p>
+              <ul
+                className="mt-1.5 grid gap-1 tabular-nums"
+                style={{ gridTemplateColumns: `repeat(${data.yearlyPerformance.length}, minmax(0, 1fr))` }}
+              >
+                {data.yearlyPerformance.map(({ year, changePct }) => (
+                  <li key={year} className="theme-panel rounded-lg px-1 py-1.5 text-center">
+                    <p className="theme-muted text-[11px] leading-none">{year}</p>
+                    <p className={`mt-1 text-xs font-semibold leading-none ${pctColor(changePct)}`}>
+                      {changePct > 0 ? "+" : ""}
+                      {changePct.toFixed(1)}%
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
         </div>
-
-        {recentCloses.length > 0 ? (
-          <div>
-            <p className="theme-muted text-[11px] font-semibold uppercase tracking-[0.14em]">
-              Last closes
-            </p>
-            <table className="mt-1.5 w-full text-sm tabular-nums">
-              <tbody>
-                {recentCloses.map((close) => {
-                  const { weekday, day } = formatCloseDay(close.date);
-                  return (
-                    <tr key={close.date}>
-                      <td className="theme-muted py-0.5 text-xs">
-                        <span className="inline-block w-8">{weekday}</span>
-                        {day}
-                      </td>
-                      <td className="theme-text py-0.5 text-right font-medium">
-                        {formatCurrency(close.price, data.currency)}
-                      </td>
-                      <td className={`w-[4.5rem] py-0.5 text-right text-xs font-semibold ${pctColor(close.changePct)}`}>
-                        {formatPct(close.changePct)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
-
-        {data.yearlyPerformance.length > 0 ? (
-          <div>
-            <p
-              className="theme-muted flex items-baseline justify-between gap-2 text-[11px] font-semibold uppercase tracking-[0.14em]"
-              title="Change in price from one year-end close to the next. Distributions are not included."
-            >
-              Calendar years
-              <span className="theme-subtle font-medium normal-case tracking-normal">price return</span>
-            </p>
-            <ul
-              className="mt-1.5 grid gap-1 tabular-nums"
-              style={{ gridTemplateColumns: `repeat(${data.yearlyPerformance.length}, minmax(0, 1fr))` }}
-            >
-              {data.yearlyPerformance.map(({ year, changePct }) => (
-                <li key={year} className="theme-panel rounded-lg px-1 py-1.5 text-center">
-                  <p className="theme-muted text-[11px] leading-none">{year}</p>
-                  <p className={`mt-1 text-xs font-semibold leading-none ${pctColor(changePct)}`}>
-                    {changePct > 0 ? "+" : ""}
-                    {changePct.toFixed(1)}%
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
       </div>
     </Card>
   );

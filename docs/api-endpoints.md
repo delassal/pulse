@@ -4,7 +4,7 @@ This document lists all internal API routes used by Pulse.
 
 ## GET /api/etf
 
-Purpose: Returns normalized data for the configured ETFs (S&P 500 IDUS.L, STOXX 600 EXSA.DE, EM IMI EIMU.L). Sourced from the Yahoo Finance chart API.
+Purpose: Returns normalized data for the configured ETFs (S&P 500 IDUS.L, STOXX 600 EXSA.DE, EM IMI EIMU.L, FTSE All-World VWCE.DE). Sourced from the Yahoo Finance chart API.
 
 Two requests per ETF: `range=10y` (daily closes; day change, YTD, recent closes and calendar years are computed from it) and `range=max` (Yahoo returns monthly bars for it regardless of the requested interval; used for the 5Y and Max charts). Dates are the exchange's calendar dates. All figures are price returns: distributions are not included.
 
