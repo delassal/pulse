@@ -5,6 +5,7 @@
 import type { MacroData } from "@/types";
 import { REGION_SERIES_CONFIGS } from "@/lib/macro/constants";
 import { fetchEurUsd, fetchOil, fetchVix } from "@/lib/macro/fred";
+import { describeError } from "@/lib/macro/http";
 import { fetchRegionContext } from "@/lib/macro/regions";
 import { compactMarketHistory } from "@/lib/macro/series";
 import { fetchGold } from "@/lib/macro/yahoo";
@@ -17,6 +18,15 @@ function fulfilledValues<T>(results: PromiseSettledResult<T>[]): T[] {
 
 function hasAnyFailure<T>(results: PromiseSettledResult<T>[]) {
   return results.some((result) => result.status === "rejected");
+}
+
+/** Failed sources are only missing from the payload, so leave the reason in the logs. */
+function logFailures<T>(ids: string[], results: PromiseSettledResult<T>[]) {
+  results.forEach((result, index) => {
+    if (result.status === "rejected") {
+      console.warn(`macro: ${ids[index]} failed: ${describeError(result.reason)}`);
+    }
+  });
 }
 
 function withFirstFailureReason<T>(message: string, results: PromiseSettledResult<T>[]) {
@@ -32,6 +42,9 @@ export async function getMacroData(): Promise<MacroData> {
     Promise.allSettled([fetchVix(), fetchEurUsd(), fetchOil(), fetchGold()]),
     Promise.allSettled(REGION_SERIES_CONFIGS.map((config) => fetchRegionContext(config))),
   ]);
+
+  logFailures(["vix", "eur_usd", "oil_wti", "gold"], marketsTodayResults);
+  logFailures(REGION_SERIES_CONFIGS.map((config) => config.id), regionResults);
 
   const marketsToday = fulfilledValues(marketsTodayResults).map(compactMarketHistory);
   if (marketsToday.length === 0) {

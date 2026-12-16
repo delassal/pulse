@@ -7,13 +7,13 @@ import {
   FETCH_START_DATE,
   MACRO_HISTORY_POINTS,
 } from "@/lib/macro/constants";
+import { fetchSource } from "@/lib/macro/http";
 import { buildIndicator, type SeriesPoint, toYoySeries } from "@/lib/macro/series";
 
 export async function fetchUsInflation(): Promise<MacroIndicator> {
   const currentYear = String(new Date().getUTCFullYear());
-  const response = await fetch(BLS_US_CPI_URL, {
+  const response = await fetchSource(BLS_US_CPI_URL, {
     method: "POST",
-    cache: "no-store",
     headers: {
       "Content-Type": "application/json",
     },

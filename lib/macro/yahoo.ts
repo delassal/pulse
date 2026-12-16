@@ -7,6 +7,7 @@ import {
   MARKET_HISTORY_POINTS,
   YAHOO_GOLD_URL,
 } from "@/lib/macro/constants";
+import { fetchSource } from "@/lib/macro/http";
 import { buildIndicator, type SeriesPoint } from "@/lib/macro/series";
 
 interface YahooChartResponse {
@@ -23,8 +24,7 @@ interface YahooChartResponse {
 }
 
 async function fetchYahooDailyCloses(url: string): Promise<SeriesPoint[]> {
-  const response = await fetch(url, {
-    cache: "no-store",
+  const response = await fetchSource(url, {
     headers: {
       "user-agent": "Mozilla/5.0",
       accept: "application/json",

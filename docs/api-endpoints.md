@@ -30,6 +30,8 @@ Response (array, or a single object when `isin` is provided):
 
 Purpose: Returns grouped market + macro indicators for a concise morning briefing. Regional charts pair inflation with a deposit-facility style rate (direct series where available, closest policy-rate proxy otherwise).
 
+Sources that fail or take longer than 12 s are left out and `sources` then contains `"partial"`. Complete results are cached for 15 min, partial ones for 1 min.
+
 Current indicator set:
 - Markets Today: VIX, EUR/USD, Oil (WTI), Gold
 - Macro Environment: Inflation + Deposit Facility by region (EU, UK, US, Russia, China), plus PMI

@@ -13,6 +13,7 @@ import {
   MACRO_HISTORY_POINTS,
   MARKET_HISTORY_POINTS,
 } from "@/lib/macro/constants";
+import { fetchSource } from "@/lib/macro/http";
 import { buildIndicator, type SeriesPoint } from "@/lib/macro/series";
 
 function pickValue(row: Record<string, string>, keys: string[]): string | undefined {
@@ -38,7 +39,7 @@ function getSeriesKey(url: string) {
 }
 
 export async function fetchCsvSeries(url: string): Promise<SeriesPoint[]> {
-  const response = await fetch(url, { cache: "no-store" });
+  const response = await fetchSource(url);
 
   if (!response.ok) {
     throw new Error(`Failed to fetch series: ${url}`);

@@ -9,6 +9,7 @@ import {
   FETCH_START_DATE,
   MACRO_HISTORY_POINTS,
 } from "@/lib/macro/constants";
+import { fetchSource } from "@/lib/macro/http";
 import { buildIndicator, type SeriesPoint } from "@/lib/macro/series";
 
 function toCbrDate(isoDate: string) {
@@ -40,7 +41,7 @@ export async function fetchRussiaDepositFacilityProxy(): Promise<MacroIndicator>
   const from = toCbrDate(FETCH_START_DATE);
   const to = toCbrDate(new Date().toISOString().slice(0, 10));
   const url = `${CBR_KEY_RATE_URL}&UniDbQuery.From=${from}&UniDbQuery.To=${to}`;
-  const response = await fetch(url, { cache: "no-store" });
+  const response = await fetchSource(url);
 
   if (!response.ok) {
     throw new Error("Failed to fetch CBR key rate series");
@@ -81,7 +82,7 @@ export async function fetchRussiaInflationProxy(): Promise<MacroIndicator> {
   const from = toCbrDate(FETCH_START_DATE);
   const to = toCbrDate(new Date().toISOString().slice(0, 10));
   const url = `${CBR_INFLATION_URL}&UniDbQuery.From=${encodeURIComponent(from)}&UniDbQuery.To=${encodeURIComponent(to)}`;
-  const response = await fetch(url, { cache: "no-store" });
+  const response = await fetchSource(url);
 
   if (!response.ok) {
     throw new Error("Failed to fetch CBR inflation series");

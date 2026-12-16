@@ -1,25 +1,37 @@
 import { NextResponse } from "next/server";
 import { getMacroData } from "@/lib/macro";
-import type { ApiError } from "@/types";
+import type { ApiError, MacroData } from "@/types";
 
 // Cache store: Map<key, { data, timestamp }>
-const cacheStore = new Map<string, { data: unknown; timestamp: number }>();
+const cacheStore = new Map<string, { data: MacroData; timestamp: number }>();
 const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+// With a source missing, retry soon instead of showing the gap for the full TTL.
+const PARTIAL_CACHE_TTL_MS = 60 * 1000; // 1 minute
 
-function getCachedData<T>(key: string): T | null {
+function ttlFor(data: MacroData): number {
+  return data.sources.includes("partial") ? PARTIAL_CACHE_TTL_MS : CACHE_TTL_MS;
+}
+
+function respond(data: MacroData) {
+  return NextResponse.json(data, {
+    headers: { "Cache-Control": `public, max-age=${ttlFor(data) / 1000}` },
+  });
+}
+
+function getCachedData(key: string): MacroData | null {
   const cached = cacheStore.get(key);
   if (!cached) return null;
 
   const age = Date.now() - cached.timestamp;
-  if (age > CACHE_TTL_MS) {
+  if (age > ttlFor(cached.data)) {
     cacheStore.delete(key);
     return null;
   }
 
-  return cached.data as T;
+  return cached.data;
 }
 
-function setCachedData(key: string, data: unknown): void {
+function setCachedData(key: string, data: MacroData): void {
   cacheStore.set(key, { data, timestamp: Date.now() });
 }
 
@@ -29,16 +41,12 @@ export async function GET() {
     
     const cached = getCachedData(cacheKey);
     if (cached) {
-      return NextResponse.json(cached, {
-        headers: { "Cache-Control": "public, max-age=900" },
-      });
+      return respond(cached);
     }
 
     const data = await getMacroData();
     setCachedData(cacheKey, data);
-    return NextResponse.json(data, {
-      headers: { "Cache-Control": "public, max-age=900" },
-    });
+    return respond(data);
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Unexpected macro fetch error";
