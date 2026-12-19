@@ -1,6 +1,7 @@
 import type { GameState } from "@/components/games/types";
 
-export type PieceType = "I" | "J" | "L" | "O" | "S" | "T" | "Z";
+/** The seven classic pieces plus "+", a cross of five blocks that the original game doesn't have. */
+export type PieceType = "I" | "J" | "L" | "O" | "S" | "T" | "Z" | "+";
 export type Cell = [x: number, y: number];
 
 interface Piece {
@@ -19,6 +20,7 @@ const MAX_LOCK_RESETS = 15;
 const CLEAR_TIME = 200; // ms that full rows flash
 const SOFT_DROP_INTERVAL = 40; // ms per row
 const LINE_SCORES = [0, 100, 300, 500, 800];
+const MIN_QUEUE = 7; // pieces known in advance; more than the preview shows
 
 const SHAPES: Record<PieceType, string[]> = {
   I: ["....", "XXXX", "....", "...."],
@@ -28,7 +30,11 @@ const SHAPES: Record<PieceType, string[]> = {
   S: [".XX", "XX.", "..."],
   T: [".X.", "XXX", "..."],
   Z: ["XX.", ".XX", "..."],
+  "+": [".X.", "XXX", ".X."],
 };
+
+// Pieces that look the same in every rotation.
+const SYMMETRIC: PieceType[] = ["O", "+"];
 
 // Positions to try when rotating (Super Rotation System), y points down.
 const KICKS: Record<string, Cell[]> = {
@@ -87,6 +93,8 @@ export class Game {
   lines = 0;
   level = 1;
   softDrop = false;
+  /** Whether bags contain the cross piece "+". */
+  withCross = true;
   clearingRows: number[] = [];
   private clearTimer = 0;
   private fallTimer = 0;
@@ -126,15 +134,27 @@ export class Game {
     else if (this.state === "paused") this.state = "playing";
   }
 
-  // Bag principle: all seven pieces come once before the next shuffle.
+  // Bag principle: every piece comes once before the next shuffle.
   private fillQueue() {
-    while (this.queue.length < 7) {
-      const bag = Object.keys(SHAPES) as PieceType[];
+    while (this.queue.length < MIN_QUEUE) {
+      const bag = (Object.keys(SHAPES) as PieceType[]).filter(
+        (type) => this.withCross || type !== "+",
+      );
       for (let i = bag.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [bag[i], bag[j]] = [bag[j], bag[i]];
       }
       this.queue.push(...bag);
+    }
+  }
+
+  /** Switches the cross piece on or off; switched off, it also leaves the queue at once. */
+  setCross(on: boolean) {
+    if (on === this.withCross) return;
+    this.withCross = on;
+    if (!on) {
+      this.queue = this.queue.filter((type) => type !== "+");
+      this.fillQueue();
     }
   }
 
@@ -204,7 +224,7 @@ export class Game {
     const piece = this.activePiece;
     if (!piece) return false;
     const { type, rotation, x, y } = piece;
-    if (type === "O") return true;
+    if (SYMMETRIC.includes(type)) return true;
     const target = (rotation + dir + 4) % 4;
     const kicks = (type === "I" ? KICKS_I : KICKS)[`${rotation}${target}`];
     return kicks.some(([dx, dy]) =>

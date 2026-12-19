@@ -1,5 +1,10 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { readBestScore, saveBestScore } from "@/components/games/best-score";
+import {
+  readBestScore,
+  saveBestScore,
+  subscribeBestScores,
+  syncBestScores,
+} from "@/components/games/best-score";
 import type { GameId, GameState } from "@/components/games/types";
 
 interface Engine {
@@ -87,6 +92,14 @@ export function useGame<Figures extends Record<string, number>>(
     };
     controlsRef.current = { resume, restart, togglePause };
 
+    // A higher score from another browser counts as soon as the server sends it; the
+    // player's own saved score must not, or this round could never be a new best.
+    const unsubscribeScores = subscribeBestScores(() => {
+      const stored = readBestScore(id);
+      if (stored > ownScore) previousBest = Math.max(previousBest, stored);
+    });
+    void syncBestScores();
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const key = keyName(event);
@@ -149,6 +162,7 @@ export function useGame<Figures extends Record<string, number>>(
 
     return () => {
       keepScore();
+      unsubscribeScores();
       cancelAnimationFrame(frameId);
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);

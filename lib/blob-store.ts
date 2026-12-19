@@ -25,3 +25,25 @@ export async function writeJson(pathname: string, data: unknown) {
     allowOverwrite: true,
   });
 }
+
+/** The JSON with its ETag, for a write that must not overwrite someone else's change. */
+export async function readJsonVersioned<T>(pathname: string) {
+  const result = await get(pathname, { access: "private", useCache: false });
+  if (!result || result.statusCode !== 200) return null;
+  const data = (await new Response(result.stream).json()) as T;
+  return { data, etag: result.blob.etag };
+}
+
+/**
+ * Writes only if the blob is still the version read (`etag`), or, with `etag` null, if it
+ * doesn't exist yet. Throws otherwise.
+ */
+export async function writeJsonIfUnchanged(pathname: string, data: unknown, etag: string | null) {
+  await put(pathname, JSON.stringify(data), {
+    access: "private",
+    contentType: "application/json",
+    addRandomSuffix: false,
+    allowOverwrite: etag !== null,
+    ...(etag ? { ifMatch: etag } : {}),
+  });
+}

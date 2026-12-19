@@ -6,14 +6,16 @@ import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
 export const formatScore = (value: number) => value.toLocaleString("de-DE");
 
-/** Page frame with the way back, the title and one button above the game. */
+/** Page frame with the way back, the title and one button above the game, plus optional extra controls. */
 export function GamePage({
   title,
   action,
+  controls,
   children,
 }: {
   title: string;
   action: { label: string; disabled: boolean; onClick: () => void };
+  controls?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -26,6 +28,7 @@ export function GamePage({
           <h1 className="text-lg font-semibold sm:text-2xl">{title}</h1>
         </div>
         <div className="flex items-center gap-3">
+          {controls}
           <button
             type="button"
             disabled={action.disabled}

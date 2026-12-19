@@ -9,6 +9,7 @@ export const PIECE_COLORS: Record<PieceType, string> = {
   S: "#7cc36a",
   T: "#b07ad9",
   Z: "#e5635f",
+  "+": "#ec6fae",
 };
 const CLEARING_COLOR = "#fff6dc";
 
@@ -66,7 +67,6 @@ export function drawPieces(canvas: HTMLCanvasElement, types: Array<PieceType | n
   const horizontal = width > height * 1.5;
   const slotW = horizontal ? width / types.length : width;
   const slotH = horizontal ? height : height / types.length;
-  const size = Math.min(slotW / 4.6, slotH / 2.8);
   ctx.globalAlpha = dimmed ? 0.35 : 1;
 
   types.forEach((type, i) => {
@@ -78,6 +78,8 @@ export function drawPieces(canvas: HTMLCanvasElement, types: Array<PieceType | n
     const minY = Math.min(...ys);
     const w = Math.max(...xs) - minX + 1;
     const h = Math.max(...ys) - minY + 1;
+    // Same block size for all pieces up to two rows high; the taller cross gets smaller blocks.
+    const size = Math.min(slotW / 4.6, slotH / (Math.max(h, 2) + 0.8));
     const left = (horizontal ? i * slotW : 0) + (slotW - w * size) / 2;
     const up = (horizontal ? 0 : i * slotH) + (slotH - h * size) / 2;
     for (const [x, y] of cells) {

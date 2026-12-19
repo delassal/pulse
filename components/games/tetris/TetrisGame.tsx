@@ -1,8 +1,11 @@
 "use client";
 
-import { useRef, type PointerEvent } from "react";
+import { useEffect, useRef, useSyncExternalStore, type PointerEvent, type ReactNode } from "react";
 import { drawBoard, drawPieces } from "@/components/games/tetris/draw";
 import { Game } from "@/components/games/tetris/engine";
+import { TetrisMusic } from "@/components/games/tetris/music";
+import { crossSetting, musicSetting, type Setting } from "@/components/games/tetris/settings";
+import type { GameState } from "@/components/games/types";
 import styles from "@/components/games/tetris/TetrisGame.module.css";
 import { GameBoard, GameKeys, GamePage, GameStats } from "@/components/games/GameUi";
 import { useGame } from "@/components/games/useGame";
@@ -35,7 +38,53 @@ const KEY_HELP: Array<[string, string]> = [
   ["Space", "drop"],
   ["C", "hold"],
   ["P", "pause"],
+  ["M", "music on/off"],
+  ["K", "cross on/off"],
 ];
+
+const ICON_PROPS = {
+  viewBox: "0 0 24 24",
+  "aria-hidden": true,
+  className: "h-4 w-4",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+} as const;
+
+/** Header button for one of the player's on/off settings. */
+function SettingButton({
+  setting,
+  name,
+  shortcut,
+  icon,
+}: {
+  setting: Setting;
+  name: string;
+  shortcut: string;
+  icon: (on: boolean) => ReactNode;
+}) {
+  const on = useSyncExternalStore(setting.subscribe, setting.get, () => setting.initial);
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-label={`${on ? "Turn off" : "Turn on"} ${name.toLowerCase()}`}
+      title={`${name} ${on ? "off" : "on"} (${shortcut})`}
+      onClick={(event) => {
+        event.currentTarget.blur(); // otherwise the space bar would trigger the button
+        setting.toggle();
+      }}
+      className={`theme-toggle theme-text inline-flex cursor-pointer items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold tracking-wide ${on ? "" : "opacity-60"}`}
+    >
+      <svg {...ICON_PROPS}>{icon(on)}</svg>
+      <span className="hidden sm:inline">
+        {name} {on ? "on" : "off"}
+      </span>
+    </button>
+  );
+}
 
 const TOUCH_BUTTONS: Array<{ action: Action; label: string; path: string }> = [
   { action: "left", label: "Move left", path: "M15 5l-7 7 7 7" },
@@ -51,6 +100,22 @@ export function TetrisGame() {
   const nextRef = useRef<HTMLCanvasElement>(null);
   const holdRef = useRef<HTMLCanvasElement>(null);
   const actionsRef = useRef<Actions | null>(null);
+  const musicRef = useRef<TetrisMusic | null>(null);
+
+  // Browsers only allow sound after a click or key press, so the audio starts with the first one.
+  useEffect(() => {
+    const music = new TetrisMusic();
+    musicRef.current = music;
+    const unlock = () => music.unlock();
+    window.addEventListener("pointerdown", unlock, true);
+    window.addEventListener("keydown", unlock, true);
+    return () => {
+      window.removeEventListener("pointerdown", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
+      music.dispose();
+      musicRef.current = null;
+    };
+  }, []);
 
   const { status, resume, togglePause } = useGame("tetris", { level: 1, lines: 0 }, () => {
     const board = boardRef.current;
@@ -100,18 +165,37 @@ export function TetrisGame() {
     };
 
     actionsRef.current = actions;
+    let lastState: GameState = game.state;
 
     return {
       game,
       frame: (dt) => {
         if (game.state === "playing") repeatDirection(dt);
+        game.setCross(crossSetting.get());
         game.update(dt);
+
+        const music = musicRef.current;
+        if (music) {
+          // A new round starts the tune from the beginning; a pause only stops it.
+          if (game.state === "playing" && lastState !== "playing" && lastState !== "paused") {
+            music.restart();
+          }
+          music.setLevel(game.level);
+          music.setPlaying(game.state === "playing" && musicSetting.get());
+        }
+        lastState = game.state;
+
         drawBoard(board, game);
         drawPieces(next, game.queue.slice(0, 3));
         drawPieces(hold, [game.held], !game.canHold);
       },
       figures: () => ({ level: game.level, lines: game.lines }),
       onKeyDown: (key, event) => {
+        const setting = { m: musicSetting, k: crossSetting }[key];
+        if (setting) {
+          if (!event.repeat) setting.toggle();
+          return true;
+        }
         const action = KEYS[key];
         if (!action || game.state !== "playing") return false;
         if (!event.repeat) actions[action].down();
@@ -138,6 +222,36 @@ export function TetrisGame() {
     <GamePage
       title="Tetris"
       action={{ label: "Pause", disabled: status.state !== "playing", onClick: togglePause }}
+      controls={
+        <>
+          <SettingButton
+            setting={crossSetting}
+            name="Cross"
+            shortcut="K"
+            icon={(on) => (
+              <>
+                <path d="M9 4h6v5h5v6h-5v5H9v-5H4V9h5z" />
+                {on ? null : <path d="M3 3l18 18" />}
+              </>
+            )}
+          />
+          <SettingButton
+            setting={musicSetting}
+            name="Music"
+            shortcut="M"
+            icon={(on) => (
+              <>
+                <path d="M4 9h4l5-4v14l-5-4H4z" />
+                {on ? (
+                  <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />
+                ) : (
+                  <path d="M17 9l5 6M22 9l-5 6" />
+                )}
+              </>
+            )}
+          />
+        </>
+      }
     >
       <div className={styles.game}>
         <section className={styles.hold}>

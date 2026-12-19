@@ -286,3 +286,10 @@ export interface FlightData {
   /** Set when the crawler has not produced data yet (e.g. missing configuration). */
   notice?: string;
 }
+
+/** Games under /games/*; their best scores are kept in the Blob store, see lib/game-scores.ts. */
+export const GAME_IDS = ["tetris", "snake", "2048", "breakout"] as const;
+export type GameId = (typeof GAME_IDS)[number];
+
+/** Best score per game, as served by /api/games/scores. */
+export type BestScores = Partial<Record<GameId, number>>;
