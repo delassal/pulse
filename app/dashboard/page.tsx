@@ -12,14 +12,10 @@ import { SnakeCover } from "@/components/games/snake/SnakeCover";
 import { TetrisCover } from "@/components/games/tetris/TetrisCover";
 import { DailyBriefingWidget } from "@/components/widgets/DailyBriefingWidget";
 import {
-  BreakoutIcon,
   FinancialsIcon,
   GamesIcon,
   MacroIcon,
-  MergeIcon,
   PersonalIcon,
-  SnakeIcon,
-  TetrisIcon,
 } from "@/components/ui/Icons";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { RefreshButton } from "@/components/ui/RefreshButton";
@@ -118,16 +114,16 @@ export default function DashboardPage() {
             icon={<GamesIcon className="h-5 w-5" />}
           />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <GameWidget game="tetris" title="Tetris" icon={<TetrisIcon className="h-5 w-5" />}>
+            <GameWidget game="tetris" title="Tetris">
               <TetrisCover />
             </GameWidget>
-            <GameWidget game="snake" title="Snake" icon={<SnakeIcon className="h-5 w-5" />}>
+            <GameWidget game="snake" title="Snake">
               <SnakeCover />
             </GameWidget>
-            <GameWidget game="2048" title="2048" icon={<MergeIcon className="h-5 w-5" />}>
+            <GameWidget game="2048" title="2048">
               <Cover2048 />
             </GameWidget>
-            <GameWidget game="breakout" title="Breakout" icon={<BreakoutIcon className="h-5 w-5" />}>
+            <GameWidget game="breakout" title="Breakout">
               <BreakoutCover />
             </GameWidget>
           </div>

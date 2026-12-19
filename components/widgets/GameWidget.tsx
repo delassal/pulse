@@ -5,38 +5,30 @@ import type { ReactNode } from "react";
 import { useBestScore } from "@/components/games/best-score";
 import { formatScore } from "@/components/games/GameUi";
 import type { GameId } from "@/components/games/types";
-import { Card } from "@/components/ui/Card";
 
-/** Entry point to a game with its cover picture; the game itself only runs on its page. */
+/**
+ * Entry point to a game: only its cover picture, which already shows the name. The game
+ * itself only runs on its page; the best score is shown there and read out here.
+ */
 export function GameWidget({
   game,
   title,
-  icon,
   children,
 }: {
   game: GameId;
   title: string;
-  icon: ReactNode;
   children: ReactNode;
 }) {
-  const best = useBestScore(game);
+  const best = useBestScore(game); // also syncs the best scores with the server
 
   return (
     <Link
       href={`/games/${game}`}
       draggable={false}
-      className="group block min-w-0 rounded-2xl focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
+      aria-label={best > 0 ? `${title}, best score ${formatScore(best)}` : `Play ${title}`}
+      className="block min-w-0 rounded-2xl shadow-[var(--shadow)] transition-transform duration-300 ease-out hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--accent)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
     >
-      <Card
-        title={title}
-        subtitle={best > 0 ? `Best score ${formatScore(best)}` : "No score yet"}
-        icon={icon}
-      >
-        {children}
-        <p className="mt-3 text-right text-xs font-medium text-[color:var(--accent)] group-hover:underline">
-          Play →
-        </p>
-      </Card>
+      {children}
     </Link>
   );
 }

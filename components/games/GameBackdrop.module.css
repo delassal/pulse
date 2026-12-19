@@ -1,0 +1,149 @@
+/* Behind a game page: base colours per game and theme, then the game's own picture on top. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--backdrop);
+  --ball: #5b7fe0;
+}
+
+:global(html[data-theme="dark"]) .backdrop { --ball: #f4f8fc; }
+
+.art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: var(--art-opacity, 0.9);
+  /* Faint behind the page's column (max-w-5xl, 1024px), where board, figures and key help are;
+     full beside it. On narrow screens the column is everything, and the picture stays faint. */
+  --faint: rgb(0 0 0 / 0.22);
+  -webkit-mask-image: linear-gradient(
+    to right,
+    #000 calc(50% - 600px),
+    var(--faint) calc(50% - 470px),
+    var(--faint) calc(50% + 470px),
+    #000 calc(50% + 600px)
+  );
+  mask-image: linear-gradient(
+    to right,
+    #000 calc(50% - 600px),
+    var(--faint) calc(50% - 470px),
+    var(--faint) calc(50% + 470px),
+    #000 calc(50% + 600px)
+  );
+}
+
+:global(html[data-theme="light"]) .art { --art-opacity: 0.72; }
+
+/* Base colours, light first. */
+.backdrop[data-game="tetris"] {
+  --backdrop:
+    radial-gradient(ellipse 55% 45% at 8% 0%, rgb(91 127 224 / 0.22), transparent),
+    radial-gradient(ellipse 50% 45% at 95% 5%, rgb(176 122 217 / 0.2), transparent),
+    radial-gradient(ellipse 70% 40% at 50% 105%, rgb(92 200 215 / 0.22), transparent),
+    linear-gradient(180deg, #eef1fb, #e6ebf7);
+}
+.backdrop[data-game="snake"] {
+  --backdrop:
+    radial-gradient(ellipse 60% 50% at 10% 100%, rgb(124 195 106 / 0.28), transparent),
+    radial-gradient(ellipse 50% 45% at 92% 0%, rgb(87 215 203 / 0.18), transparent),
+    linear-gradient(180deg, #eef6ee, #e2efe1);
+}
+.backdrop[data-game="2048"] {
+  --backdrop:
+    radial-gradient(ellipse 55% 45% at 0% 0%, rgb(123 144 238 / 0.2), transparent),
+    radial-gradient(ellipse 55% 45% at 100% 100%, rgb(242 196 77 / 0.26), transparent),
+    linear-gradient(160deg, #f1f3fa, #eceaf4);
+}
+.backdrop[data-game="breakout"] {
+  --backdrop:
+    radial-gradient(ellipse 70% 35% at 50% 0%, rgb(224 121 186 / 0.2), transparent),
+    radial-gradient(ellipse 50% 40% at 50% 105%, rgb(87 215 203 / 0.26), transparent),
+    linear-gradient(180deg, #f2eff8, #e9eef6);
+}
+
+:global(html[data-theme="dark"]) .backdrop[data-game="tetris"] {
+  --backdrop:
+    radial-gradient(ellipse 55% 45% at 8% 0%, rgb(91 127 224 / 0.22), transparent),
+    radial-gradient(ellipse 50% 45% at 95% 5%, rgb(176 122 217 / 0.2), transparent),
+    radial-gradient(ellipse 70% 40% at 50% 105%, rgb(92 200 215 / 0.16), transparent),
+    linear-gradient(180deg, #070b18, #0a1020);
+}
+:global(html[data-theme="dark"]) .backdrop[data-game="snake"] {
+  --backdrop:
+    radial-gradient(ellipse 60% 50% at 10% 100%, rgb(124 195 106 / 0.2), transparent),
+    radial-gradient(ellipse 50% 45% at 92% 0%, rgb(87 215 203 / 0.12), transparent),
+    linear-gradient(180deg, #06100c, #081610);
+}
+:global(html[data-theme="dark"]) .backdrop[data-game="2048"] {
+  --backdrop:
+    radial-gradient(ellipse 55% 45% at 0% 0%, rgb(123 144 238 / 0.2), transparent),
+    radial-gradient(ellipse 55% 45% at 100% 100%, rgb(242 196 77 / 0.14), transparent),
+    linear-gradient(160deg, #090d1c, #0e0c1c);
+}
+:global(html[data-theme="dark"]) .backdrop[data-game="breakout"] {
+  --backdrop:
+    radial-gradient(ellipse 70% 35% at 50% 0%, rgb(224 121 186 / 0.18), transparent),
+    radial-gradient(ellipse 50% 40% at 50% 105%, rgb(87 215 203 / 0.2), transparent),
+    linear-gradient(180deg, #0b0818, #070b16);
+}
+
+/* Shared motion for the pictures; each element sets its own timing. */
+.fall {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fall var(--duration) linear var(--delay) infinite both;
+}
+
+@keyframes fall {
+  from { transform: translateY(-260px) rotate(var(--angle)); }
+  to { transform: translateY(1260px) rotate(calc(var(--angle) + var(--spin))); }
+}
+
+.float {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: float var(--duration) ease-in-out var(--delay) infinite alternate both;
+}
+
+@keyframes float {
+  from { transform: translateY(-14px) rotate(calc(var(--angle) - 4deg)); }
+  to { transform: translateY(14px) rotate(calc(var(--angle) + 4deg)); }
+}
+
+.slither {
+  animation: slither var(--duration) linear infinite;
+}
+
+@keyframes slither {
+  to { stroke-dashoffset: var(--period); }
+}
+
+.pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulse 2.4s ease-in-out var(--delay) infinite alternate;
+}
+
+@keyframes pulse {
+  to { transform: scale(1.12); }
+}
+
+.motionOnly { display: inline; }
+.stillOnly { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fall,
+  .float,
+  .slither,
+  .pulse {
+    animation: none;
+    transform: rotate(var(--angle, 0deg));
+  }
+  .fall { transform: translateY(var(--rest, 0px)) rotate(var(--angle)); }
+  .motionOnly { display: none; }
+  .stillOnly { display: inline; }
+}

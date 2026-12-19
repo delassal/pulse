@@ -6,7 +6,7 @@
   position: relative;
   aspect-ratio: 2 / 1;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: 16px;
   transform: rotateX(calc(var(--look-y) * -3deg)) rotateY(calc(var(--look-x) * 3deg));
   transition: transform 300ms ease-out;
 }

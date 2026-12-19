@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { BreakoutBackdrop } from "@/components/games/breakout/BreakoutBackdrop";
 import { BreakoutGame } from "@/components/games/breakout/BreakoutGame";
 
 export const metadata: Metadata = {
@@ -8,8 +9,11 @@ export const metadata: Metadata = {
 
 export default function BreakoutPage() {
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 py-3 sm:px-6 sm:py-6">
-      <BreakoutGame />
-    </main>
+    <>
+      <BreakoutBackdrop />
+      <main className="relative z-[1] mx-auto w-full max-w-5xl px-4 py-3 sm:px-6 sm:py-6">
+        <BreakoutGame />
+      </main>
+    </>
   );
 }
